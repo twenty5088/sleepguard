@@ -20,8 +20,12 @@ final class AlarmPlayer: NSObject, AlarmOutput, KeepAliveControl {
         let nc = NotificationCenter.default
         nc.addObserver(self, selector: #selector(interrupted(_:)), name: AVAudioSession.interruptionNotification, object: nil)
         nc.addObserver(self, selector: #selector(mediaReset), name: AVAudioSession.mediaServicesWereResetNotification, object: nil)
+        nc.addObserver(self, selector: #selector(routeChanged), name: AVAudioSession.routeChangeNotification, object: nil)
         notifications.install()
+        notifications.refresh()
     }
+
+    var notificationsAllowed: Bool? { notifications.allowed }
 
     // MARK: KeepAliveControl
 
@@ -31,6 +35,11 @@ final class AlarmPlayer: NSObject, AlarmOutput, KeepAliveControl {
         activate()
         if silence == nil { silence = Self.player("silence", loops: true, volume: 1) }
         silence?.play()
+    }
+
+    func heartbeat() {
+        if keepingAlive, let s = silence, !s.isPlaying { activate(); s.play() }
+        if alarming, let a = alarm, !a.isPlaying { activate(); a.play() }
     }
 
     func end() {
@@ -96,6 +105,10 @@ final class AlarmPlayer: NSObject, AlarmOutput, KeepAliveControl {
         Task { @MainActor [weak self] in self?.resume() }
     }
 
+    @objc private nonisolated func routeChanged() {
+        Task { @MainActor [weak self] in self?.heartbeat() }
+    }
+
     @objc private nonisolated func mediaReset() {
         Task { @MainActor [weak self] in
             self?.silence = nil
@@ -116,8 +129,26 @@ final class AlarmPlayer: NSObject, AlarmOutput, KeepAliveControl {
 final class NotificationPresenter: NSObject, UNUserNotificationCenterDelegate {
     func install() { UNUserNotificationCenter.current().delegate = self }
 
+    /// nil＝還沒問過或尚未取得。
+    private(set) var allowed: Bool?
+
     func requestAuthorization() {
-        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { _, _ in }
+        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { _, _ in
+            Task { @MainActor [weak self] in self?.refresh() }
+        }
+    }
+
+    func refresh() {
+        UNUserNotificationCenter.current().getNotificationSettings { settings in
+            let status = settings.authorizationStatus
+            Task { @MainActor [weak self] in
+                switch status {
+                case .authorized, .provisional, .ephemeral: self?.allowed = true
+                case .denied: self?.allowed = false
+                default: self?.allowed = nil
+                }
+            }
+        }
     }
 
     func post(title: String, body: String) {

@@ -35,7 +35,7 @@ final class TapoClient: PlugSource {
 
     /// 讀一次耗電（瓦）；失敗時重新 handshake 再試一次，仍失敗回 nil 並記錄原因。
     func readOnce() async -> Double? {
-        for attempt in 0..<2 {
+        for _ in 0..<2 {
             do {
                 let w = try await read()
                 lastError = nil
@@ -43,9 +43,10 @@ final class TapoClient: PlugSource {
             } catch TapoError.missingPower where method == .getEnergyUsage {
                 method = .getCurrentPower
             } catch {
+                // 不在同一輪重試（避免拖長到 60 秒以上才回報）；下一輪會重新 handshake（審查 M5）。
                 lastError = Self.describe(error)
                 transport.reset()
-                if attempt == 1 { return nil }
+                return nil
             }
         }
         return nil

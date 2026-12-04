@@ -67,7 +67,9 @@ final class AppModel {
             ring = r
             r.start()
         }
-        if settings.plugEnabled, let p = env.makePlug(settings) {
+        if settings.plugEnabled {
+            // 沒設定帳密時也要餵「讀不到」，讓「插座連不上」警報照常觸發（審查 I3）。
+            let p = env.makePlug(settings) ?? UnconfiguredPlug(pollSeconds: settings.plugPollSeconds)
             p.onWatts = { [weak self] w in self?.plugSample(w) }
             plug = p
             p.start()
@@ -75,6 +77,7 @@ final class AppModel {
         snapshot = session.snapshot
         refreshRingStatus()
         startTicking()
+        env.keepAlive.heartbeat()
     }
 
     func stop() {
@@ -142,6 +145,7 @@ final class AppModel {
     private func tick() {
         let t = env.clock.now()
         now = t
+        env.keepAlive.heartbeat()
         perform(session.tick(at: t))
         if t - lastBatteryCheck >= 60 {
             lastBatteryCheck = t
@@ -185,4 +189,27 @@ final class AppModel {
         guard snapshot.startedAt != nil || session.log.rows.count > 0 else { return }
         env.logStore.save(session.log, endedAt: env.clock.now(), retention: settings.logRetentionNights)
     }
+}
+
+/// 插座功能開啟、但尚未設定連線時使用：定期回報「讀不到」。
+@MainActor
+final class UnconfiguredPlug: PlugSource {
+    var onWatts: ((Double?) -> Void)?
+    let lastError: String? = "尚未設定插座連線（設定 → 插座連線設定）"
+    private let pollSeconds: Double
+    private var task: Task<Void, Never>?
+
+    init(pollSeconds: Double) { self.pollSeconds = max(pollSeconds, 2) }
+
+    func start() {
+        task = Task { @MainActor [weak self] in
+            while !Task.isCancelled {
+                guard let self else { return }
+                self.onWatts?(nil)
+                try? await Task.sleep(for: .seconds(self.pollSeconds))
+            }
+        }
+    }
+
+    func stop() { task?.cancel(); task = nil }
 }

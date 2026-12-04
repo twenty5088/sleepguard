@@ -115,6 +115,7 @@ final class SilentAlarmOutput: AlarmOutput, KeepAliveControl {
     func notify(title: String, body: String) { log.append("notify:\(title)") }
     func begin() {}
     func end() {}
+    func heartbeat() {}
 }
 
 @MainActor

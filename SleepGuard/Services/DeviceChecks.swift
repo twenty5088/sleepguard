@@ -7,9 +7,11 @@ import UIKit
 @MainActor
 final class DeviceChecks: DeviceChecking {
     private let audio: AlarmPlayer
+    private let credentials: CredentialStore
 
-    init(audio: AlarmPlayer) {
+    init(audio: AlarmPlayer, credentials: CredentialStore) {
         self.audio = audio
+        self.credentials = credentials
         UIDevice.current.isBatteryMonitoringEnabled = true
     }
 
@@ -23,6 +25,13 @@ final class DeviceChecks: DeviceChecking {
                                    detail: "目前 \(Int((vol * 100).rounded()))%，警報聲跟著媒體音量", ok: vol >= 0.5))
         items.append(PreflightItem(id: "speaker", title: "聲音從手機喇叭播放",
                                    detail: "接了藍牙耳機或喇叭時，警報會跑到那裡", ok: audio.outputIsBuiltInSpeaker))
+        items.append(PreflightItem(id: "notify", title: "允許通知",
+                                   detail: "看門狗（App 被關掉時的提醒）靠通知；請到 iOS 設定開啟", ok: audio.notificationsAllowed))
+        if settings.plugEnabled {
+            let ok = credentials.load()?.isComplete == true
+            items.append(PreflightItem(id: "plugconfig", title: "插座連線已設定",
+                                       detail: ok ? "IP 與 Tapo 帳密已填" : "尚未填 IP 或帳密：插座無法監控，會出現「插座連不上」警報", ok: ok))
+        }
         if let days = Self.daysUntilProfileExpiry() {
             items.append(PreflightItem(id: "profile", title: "App 簽章有效",
                                        detail: "還有 \(days) 天到期（Sideloadly 會自動續簽）", ok: days > 2))

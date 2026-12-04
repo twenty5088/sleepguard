@@ -57,7 +57,7 @@ struct AppEnvironment {
             alarm: player,
             keepAlive: player,
             watchdog: Watchdog(),
-            checks: DeviceChecks(audio: player),
+            checks: DeviceChecks(audio: player, credentials: credentials),
             settingsStore: SettingsStore(defaults: defaults),
             logStore: LogStore(folderName: "nights"),
             credentials: credentials

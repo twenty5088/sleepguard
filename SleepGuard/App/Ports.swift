@@ -34,6 +34,8 @@ protocol AlarmOutput: AnyObject {
 protocol KeepAliveControl: AnyObject {
     func begin()
     func end()
+    /// 每次 tick 呼叫：無聲音訊或警報音被系統停掉時重新啟動（審查 I2）。
+    func heartbeat()
 }
 
 @MainActor
