@@ -115,82 +115,71 @@ final class RingClient: NSObject, RingSource {
     }
 }
 
-extension RingClient: CBCentralManagerDelegate {
-    nonisolated func centralManagerDidUpdateState(_ central: CBCentralManager) {
+/// central 用 main queue 建立，回呼一定在主執行緒；用 @preconcurrency 讓方法直接屬於 MainActor。
+extension RingClient: @preconcurrency CBCentralManagerDelegate {
+    func centralManagerDidUpdateState(_ central: CBCentralManager) {
         let state = central.state
-        MainActor.assumeIsolated {
-            switch state {
-            case .poweredOn: connectOrScan()
-            case .poweredOff: statusText = "藍牙未開啟"
-            case .unauthorized: statusText = "未允許使用藍牙（請到設定開啟）"
-            case .unsupported: statusText = "此裝置不支援藍牙"
-            default: statusText = "藍牙準備中"
-            }
+        switch state {
+        case .poweredOn: connectOrScan()
+        case .poweredOff: statusText = "藍牙未開啟"
+        case .unauthorized: statusText = "未允許使用藍牙（請到設定開啟）"
+        case .unsupported: statusText = "此裝置不支援藍牙"
+        default: statusText = "藍牙準備中"
         }
     }
 
-    nonisolated func centralManager(_ central: CBCentralManager, didDiscover peripheral: CBPeripheral,
+    func centralManager(_ central: CBCentralManager, didDiscover peripheral: CBPeripheral,
                                     advertisementData: [String: Any], rssi RSSI: NSNumber) {
         let name = advertisementData[CBAdvertisementDataLocalNameKey] as? String ?? peripheral.name
         let services = advertisementData[CBAdvertisementDataServiceUUIDsKey] as? [CBUUID] ?? []
-        MainActor.assumeIsolated {
-            guard running, matches(name: name, services: services) else { return }
-            central.stopScan()
-            scanFallback?.cancel()
-            UserDefaults.standard.set(peripheral.identifier.uuidString, forKey: Self.savedIDKey)
-            if let old = self.peripheral, old.identifier != peripheral.identifier { central.cancelPeripheralConnection(old) }
-            connect(peripheral)
-        }
+        guard running, matches(name: name, services: services) else { return }
+        central.stopScan()
+        scanFallback?.cancel()
+        UserDefaults.standard.set(peripheral.identifier.uuidString, forKey: Self.savedIDKey)
+        if let old = self.peripheral, old.identifier != peripheral.identifier { central.cancelPeripheralConnection(old) }
+        connect(peripheral)
     }
 
-    nonisolated func centralManager(_ central: CBCentralManager, didConnect peripheral: CBPeripheral) {
-        MainActor.assumeIsolated {
-            statusText = "已連線，讀取服務中"
-            peripheral.discoverServices([serviceUUID])
-        }
+    func centralManager(_ central: CBCentralManager, didConnect peripheral: CBPeripheral) {
+        statusText = "已連線，讀取服務中"
+        peripheral.discoverServices([serviceUUID])
     }
 
-    nonisolated func centralManager(_ central: CBCentralManager, didFailToConnect peripheral: CBPeripheral, error: Error?) {
-        MainActor.assumeIsolated { handleDisconnect() }
+    func centralManager(_ central: CBCentralManager, didFailToConnect peripheral: CBPeripheral, error: Error?) {
+        handleDisconnect()
     }
 
-    nonisolated func centralManager(_ central: CBCentralManager, didDisconnectPeripheral peripheral: CBPeripheral, error: Error?) {
-        MainActor.assumeIsolated { handleDisconnect() }
+    func centralManager(_ central: CBCentralManager, didDisconnectPeripheral peripheral: CBPeripheral, error: Error?) {
+        handleDisconnect()
     }
 }
 
-extension RingClient: CBPeripheralDelegate {
-    nonisolated func peripheral(_ peripheral: CBPeripheral, didDiscoverServices error: Error?) {
-        MainActor.assumeIsolated {
-            guard let s = peripheral.services?.first(where: { $0.uuid == serviceUUID }) else {
-                statusText = "找不到戒指的資料服務"
-                return
-            }
-            peripheral.discoverCharacteristics([writeUUID, notifyUUID], for: s)
+extension RingClient: @preconcurrency CBPeripheralDelegate {
+    func peripheral(_ peripheral: CBPeripheral, didDiscoverServices error: Error?) {
+        guard let s = peripheral.services?.first(where: { $0.uuid == serviceUUID }) else {
+            statusText = "找不到戒指的資料服務"
+            return
         }
+        peripheral.discoverCharacteristics([writeUUID, notifyUUID], for: s)
     }
 
-    nonisolated func peripheral(_ peripheral: CBPeripheral, didDiscoverCharacteristicsFor service: CBService, error: Error?) {
-        MainActor.assumeIsolated {
-            for c in service.characteristics ?? [] {
-                if c.uuid == writeUUID { writeChar = c }
-                if c.uuid == notifyUUID { peripheral.setNotifyValue(true, for: c) }
-            }
-            guard writeChar != nil else { statusText = "找不到戒指的寫入通道"; return }
-            statusText = "已連線"
-            onConnected?()
-            sendPoll()
+    func peripheral(_ peripheral: CBPeripheral, didDiscoverCharacteristicsFor service: CBService, error: Error?) {
+        for c in service.characteristics ?? [] {
+            if c.uuid == writeUUID { writeChar = c }
+            if c.uuid == notifyUUID { peripheral.setNotifyValue(true, for: c) }
         }
+        guard writeChar != nil else { statusText = "找不到戒指的寫入通道"; return }
+        statusText = "已連線"
+        onConnected?()
+        sendPoll()
     }
 
-    nonisolated func peripheral(_ peripheral: CBPeripheral, didUpdateValueFor characteristic: CBCharacteristic, error: Error?) {
+    func peripheral(_ peripheral: CBPeripheral, didUpdateValueFor characteristic: CBCharacteristic, error: Error?) {
         guard let data = characteristic.value else { return }
         let bytes = [UInt8](data)
-        MainActor.assumeIsolated {
-            for frame in assembler.feed(bytes) where frame.opcode == OxyII.opLive {
-                if let r = RingReading.parse(livePayload: frame.payload) { onReading?(r) }
-            }
-            sendPoll()
+        for frame in assembler.feed(bytes) where frame.opcode == OxyII.opLive {
+            if let r = RingReading.parse(livePayload: frame.payload) { onReading?(r) }
         }
+        sendPoll()
     }
 }
