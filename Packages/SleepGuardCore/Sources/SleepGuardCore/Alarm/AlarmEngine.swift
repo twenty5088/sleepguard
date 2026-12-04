@@ -17,6 +17,7 @@ public struct AlarmEngine: Sendable {
         var recovering: Bool?
         var since: Double?
         var recoverSince: Double?
+        var unknownSince: Double?
         var active = false
         var ackAt: Double?
         var detail = ""
@@ -161,6 +162,14 @@ public struct AlarmEngine: Sendable {
         let warmedUp = t >= startedAt + settings.warmupSeconds
         for k in AlarmKind.allCases where kinds.contains(k) {
             guard var tr = tracks[k] else { continue }
+            // 無法判斷（nil）時保留計時；連續無法判斷超過 gapReset 秒才歸零（審查 C1）。
+            if tr.condition == nil {
+                let u = tr.unknownSince ?? t
+                tr.unknownSince = u
+                if t - u > Self.gapReset { tr.since = nil }
+            } else {
+                tr.unknownSince = nil
+            }
             if !tr.active {
                 tr.recoverSince = nil
                 if tr.condition == true {
@@ -171,7 +180,7 @@ public struct AlarmEngine: Sendable {
                         tr.ackAt = nil
                         out.append(.raised(k, detail: tr.detail))
                     }
-                } else {
+                } else if tr.condition == false {
                     tr.since = nil
                 }
             } else {

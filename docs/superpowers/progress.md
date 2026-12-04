@@ -1,7 +1,7 @@
 # SleepGuard 進度斷點
 
 - status: IN_PROGRESS
-- last_active: 2026-12-04T23:41:33+08:00
+- last_active: 2026-12-04T23:47:47+08:00
 - current: Task 8-13 app 已實作，等 macOS CI 綠燈；之後 Task 14 整體審查＋ipa
 - plan: docs/superpowers/plans/2026-12-04-sleepguard.md
 - spec: docs/superpowers/specs/2026-12-04-sleepguard-design.md
