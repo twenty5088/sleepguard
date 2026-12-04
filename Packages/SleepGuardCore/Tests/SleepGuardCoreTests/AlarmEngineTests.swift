@@ -205,4 +205,23 @@ final class AlarmEngineTests: XCTestCase {
         XCTAssertEqual(AlarmKind.spo2Low.title, "血氧偏低")
         XCTAssertTrue(AlarmKind.allCases.allSatisfy { !$0.title.isEmpty })
     }
+
+    /// 審查 C1：低血氧中夾雜偶發無效讀值（手指移動），持續時間不能被歸零。
+    func testIntermittentInvalidDoesNotResetLowTimer() {
+        var out: [AlarmEvent] = []
+        var t = 100
+        for _ in 0..<6 {
+            for _ in 0..<4 { out += engine.handle(.ring(r(82)), at: TimeInterval(t)); t += 1 }
+            out += engine.handle(.ring(r(255)), at: TimeInterval(t)); t += 1
+        }
+        XCTAssertTrue(raised(out).contains(.spo2Crit))
+        XCTAssertTrue(raised(out).contains(.spo2Low))
+    }
+
+    /// 長時間無效（例如手指離開戒指 60 秒）後的第一筆低值，不能沿用很久以前的計時立刻觸發。
+    func testLongInvalidStretchResetsTimer() {
+        feed(r(88), from: 100, to: 105)
+        feed(r(255), from: 106, to: 170)
+        XCTAssertFalse(raised(feed(r(88), from: 171, to: 171)).contains(.spo2Low))
+    }
 }
