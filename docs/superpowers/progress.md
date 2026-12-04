@@ -1,8 +1,8 @@
 # SleepGuard 進度斷點
 
-- status: IN_PROGRESS
-- last_active: 2026-12-04T23:50:04+08:00
-- current: Task 8-13 app 已實作，等 macOS CI 綠燈；之後 Task 14 整體審查＋ipa
+- status: DONE
+- last_active: 2026-12-05T00:15:07+08:00
+- current: 完成；下一步是 Kevin 照 docs/PhysicalDeviceTestPlan.md 實機測試
 - plan: docs/superpowers/plans/2026-12-04-sleepguard.md
 - spec: docs/superpowers/specs/2026-12-04-sleepguard-design.md
 
@@ -20,3 +20,8 @@
   - Ruling: 不做 CoreBluetooth 狀態還原（監控狀態無法跨 App 重啟還原，改靠看門狗通知）。
   - Ruling: 警報音與無聲保活合併在 AlarmPlayer（同一個 AVAudioSession，.playback＋.mixWithOthers）。
 - Task 13: complete（圖示、PhysicalDeviceTestPlan.md 16 項）
+- Task 14: complete。Opus 唯讀審查 1 Critical／3 Important／5 Minor：
+  - C1（偶發無效讀值使血氧計時歸零）先寫失敗測試再修。
+  - I1 輪詢暴增、I2 保活心跳、I3 未設定插座不警報，以及 M2–M5 都已修正。
+  - M1（藍牙狀態還原、背景掃描）不做，理由見 Task 8 的 Ruling。
+  - 最終結果：ios run #7 通過；Core 80/80、UI 4/4、0 警告；ipa 為 dist/SleepGuard-v7.ipa。
