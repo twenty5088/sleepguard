@@ -1,0 +1,171 @@
+import AVFoundation
+import SleepGuardCore
+import UserNotifications
+
+/// 警報聲、恢復提示音、本機通知，以及讓 App 整晚在背景執行的無聲音訊。
+///
+/// - 音訊類別用 `.playback`：靜音開關打開時也會出聲。加 `.mixWithOthers`，不會中斷其他 App 的聲音（例如白噪音）。
+/// - 來電、Siri 等中斷結束後，重新啟動無聲音訊與警報；否則 iOS 會把 App 暫停。
+@MainActor
+final class AlarmPlayer: NSObject, AlarmOutput, KeepAliveControl {
+    private var silence: AVAudioPlayer?
+    private var alarm: AVAudioPlayer?
+    private var chimePlayer: AVAudioPlayer?
+    private var keepingAlive = false
+    private var alarming = false
+    private let notifications = NotificationPresenter()
+
+    override init() {
+        super.init()
+        let nc = NotificationCenter.default
+        nc.addObserver(self, selector: #selector(interrupted(_:)), name: AVAudioSession.interruptionNotification, object: nil)
+        nc.addObserver(self, selector: #selector(mediaReset), name: AVAudioSession.mediaServicesWereResetNotification, object: nil)
+        notifications.install()
+    }
+
+    // MARK: KeepAliveControl
+
+    func begin() {
+        keepingAlive = true
+        notifications.requestAuthorization()
+        activate()
+        if silence == nil { silence = Self.player("silence", loops: true, volume: 1) }
+        silence?.play()
+    }
+
+    func end() {
+        keepingAlive = false
+        silence?.stop()
+        if !alarming { try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation) }
+    }
+
+    // MARK: AlarmOutput
+
+    func startAlarm(_ level: AlarmLevel) {
+        alarming = true
+        activate()
+        if alarm == nil { alarm = Self.player("alarm", loops: true, volume: 1) }
+        alarm?.volume = 1
+        if alarm?.isPlaying != true { alarm?.currentTime = 0; alarm?.play() }
+    }
+
+    func stopAlarm() {
+        alarming = false
+        alarm?.stop()
+    }
+
+    func chime() {
+        activate()
+        if chimePlayer == nil { chimePlayer = Self.player("chime", loops: false, volume: 1) }
+        chimePlayer?.currentTime = 0
+        chimePlayer?.play()
+    }
+
+    func notify(title: String, body: String) {
+        notifications.post(title: title, body: body)
+    }
+
+    // MARK: 音訊狀態（給檢查清單）
+
+    var outputIsBuiltInSpeaker: Bool {
+        AVAudioSession.sharedInstance().currentRoute.outputs.contains { $0.portType == .builtInSpeaker }
+    }
+
+    var outputVolume: Float { AVAudioSession.sharedInstance().outputVolume }
+
+    // MARK: -
+
+    private func activate() {
+        let s = AVAudioSession.sharedInstance()
+        try? s.setCategory(.playback, mode: .default, options: [.mixWithOthers])
+        try? s.setActive(true)
+    }
+
+    private static func player(_ name: String, loops: Bool, volume: Float) -> AVAudioPlayer? {
+        guard let url = Bundle.main.url(forResource: name, withExtension: "wav"),
+              let p = try? AVAudioPlayer(contentsOf: url) else { return nil }
+        p.numberOfLoops = loops ? -1 : 0
+        p.volume = volume
+        p.prepareToPlay()
+        return p
+    }
+
+    @objc private nonisolated func interrupted(_ note: Notification) {
+        guard let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
+              AVAudioSession.InterruptionType(rawValue: raw) == .ended else { return }
+        Task { @MainActor [weak self] in self?.resume() }
+    }
+
+    @objc private nonisolated func mediaReset() {
+        Task { @MainActor [weak self] in
+            self?.silence = nil
+            self?.alarm = nil
+            self?.chimePlayer = nil
+            self?.resume()
+        }
+    }
+
+    private func resume() {
+        if keepingAlive { begin() }
+        if alarming { startAlarm(.urgent) }
+    }
+}
+
+/// 本機通知（App 在前景時也顯示橫幅並出聲）。
+@MainActor
+final class NotificationPresenter: NSObject, UNUserNotificationCenterDelegate {
+    func install() { UNUserNotificationCenter.current().delegate = self }
+
+    func requestAuthorization() {
+        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { _, _ in }
+    }
+
+    func post(title: String, body: String) {
+        let c = UNMutableNotificationContent()
+        c.title = title
+        c.body = body
+        c.sound = .default
+        c.interruptionLevel = .active
+        let req = UNNotificationRequest(identifier: UUID().uuidString, content: c, trigger: nil)
+        UNUserNotificationCenter.current().add(req)
+    }
+
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
+                                            withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
+        completionHandler([.banner, .list, .sound])
+    }
+}
+
+/// 看門狗：監控中每 30 秒把「3 分鐘後提醒 App 停止運作」的通知往後延。App 被系統關掉時，延不了，通知就會跳出來。
+@MainActor
+final class Watchdog: WatchdogControl {
+    static let id = "sleepguard.watchdog"
+    private var task: Task<Void, Never>?
+
+    func arm() {
+        task?.cancel()
+        task = Task { @MainActor in
+            while !Task.isCancelled {
+                Self.reschedule()
+                try? await Task.sleep(for: .seconds(30))
+            }
+        }
+    }
+
+    func disarm() {
+        task?.cancel()
+        task = nil
+        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [Self.id])
+    }
+
+    private static func reschedule() {
+        let center = UNUserNotificationCenter.current()
+        center.removePendingNotificationRequests(withIdentifiers: [id])
+        let c = UNMutableNotificationContent()
+        c.title = "⚠️ 睡眠守護已停止運作"
+        c.body = "請立刻打開 App 確認監控狀態。"
+        c.sound = .default
+        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: 180, repeats: false)
+        center.add(UNNotificationRequest(identifier: id, content: c, trigger: trigger))
+    }
+}

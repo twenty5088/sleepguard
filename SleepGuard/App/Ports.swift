@@ -1,0 +1,70 @@
+import Foundation
+import SleepGuardCore
+
+/// App 與外部裝置之間的介面。正式版接 CoreBluetooth／URLSession／AVAudioSession，UI 測試接假裝置。
+@MainActor
+protocol RingSource: AnyObject {
+    var onReading: ((RingReading) -> Void)? { get set }
+    var onConnected: (() -> Void)? { get set }
+    var onDisconnected: (() -> Void)? { get set }
+    /// 給畫面看的連線狀態（例如「搜尋戒指中」「藍牙未開啟」）。
+    var statusText: String { get }
+    func start()
+    func stop()
+}
+
+@MainActor
+protocol PlugSource: AnyObject {
+    /// nil＝這次讀不到。
+    var onWatts: ((Double?) -> Void)? { get set }
+    var lastError: String? { get }
+    func start()
+    func stop()
+}
+
+@MainActor
+protocol AlarmOutput: AnyObject {
+    func startAlarm(_ level: AlarmLevel)
+    func stopAlarm()
+    func chime()
+    func notify(title: String, body: String)
+}
+
+@MainActor
+protocol KeepAliveControl: AnyObject {
+    func begin()
+    func end()
+}
+
+@MainActor
+protocol WatchdogControl: AnyObject {
+    func arm()
+    func disarm()
+}
+
+@MainActor
+protocol AppClock: AnyObject {
+    /// 秒（正式版是 Unix 時間；UI 測試是加速後的虛擬時間）。
+    func now() -> Double
+}
+
+struct PreflightItem: Identifiable, Equatable {
+    let id: String
+    let title: String
+    let detail: String
+    /// true＝通過、false＝有問題、nil＝請自行確認。
+    let ok: Bool?
+}
+
+@MainActor
+protocol DeviceChecking: AnyObject {
+    func preflight(settings: AlarmSettings) -> [PreflightItem]
+    /// 主畫面常駐警告（例如輸出不是手機喇叭、簽章快到期）。
+    func warnings() -> [String]
+    /// (電量 0…1, 是否充電中)；模擬器等無法取得時回 nil。
+    func phoneBattery() -> (level: Double, charging: Bool)?
+}
+
+final class SystemClock: AppClock {
+    func now() -> Double { Date().timeIntervalSince1970 }
+}

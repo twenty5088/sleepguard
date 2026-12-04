@@ -2,9 +2,11 @@ import SwiftUI
 
 @main
 struct SleepGuardApp: App {
+    @State private var model = AppModel(env: AppEnvironment.make(arguments: ProcessInfo.processInfo.arguments))
+
     var body: some Scene {
         WindowGroup {
-            Text("睡眠守護")
+            RootView(model: model)
         }
     }
 }

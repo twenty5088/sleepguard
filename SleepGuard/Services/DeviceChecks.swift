@@ -1,0 +1,72 @@
+import AVFoundation
+import Foundation
+import SleepGuardCore
+import UIKit
+
+/// 開始監控前的檢查清單，以及主畫面常駐警告。
+@MainActor
+final class DeviceChecks: DeviceChecking {
+    private let audio: AlarmPlayer
+
+    init(audio: AlarmPlayer) {
+        self.audio = audio
+        UIDevice.current.isBatteryMonitoringEnabled = true
+    }
+
+    func preflight(settings: AlarmSettings) -> [PreflightItem] {
+        var items: [PreflightItem] = []
+        let battery = phoneBattery()
+        items.append(PreflightItem(id: "charging", title: "手機接上充電器",
+                                   detail: "整晚監控很耗電", ok: battery.map(\.charging)))
+        let vol = audio.outputVolume
+        items.append(PreflightItem(id: "volume", title: "媒體音量 50% 以上",
+                                   detail: "目前 \(Int((vol * 100).rounded()))%，警報聲跟著媒體音量", ok: vol >= 0.5))
+        items.append(PreflightItem(id: "speaker", title: "聲音從手機喇叭播放",
+                                   detail: "接了藍牙耳機或喇叭時，警報會跑到那裡", ok: audio.outputIsBuiltInSpeaker))
+        if let days = Self.daysUntilProfileExpiry() {
+            items.append(PreflightItem(id: "profile", title: "App 簽章有效",
+                                       detail: "還有 \(days) 天到期（Sideloadly 會自動續簽）", ok: days > 2))
+        }
+        if settings.ringEnabled {
+            items.append(PreflightItem(id: "vihealth", title: "手機 ViHealth App 已關閉",
+                                       detail: "戒指同時只能連一台裝置", ok: nil))
+        }
+        if settings.plugEnabled {
+            items.append(PreflightItem(id: "smartstop", title: "呼吸器 SmartStop 已開啟",
+                                       detail: "拔面罩後機器要自動停機，插座才偵測得到", ok: nil))
+        }
+        items.append(PreflightItem(id: "focus", title: "睡眠專注模式允許「睡眠守護」",
+                                   detail: "否則通知可能沒有聲音；警報音不受影響", ok: nil))
+        items.append(PreflightItem(id: "swipe", title: "不要從多工畫面把 App 滑掉",
+                                   detail: "滑掉後就無法監控；看門狗會在 3 分鐘後通知", ok: nil))
+        return items
+    }
+
+    func warnings() -> [String] {
+        var w: [String] = []
+        if !audio.outputIsBuiltInSpeaker { w.append("聲音目前不是從手機喇叭播放，警報可能聽不到") }
+        if let days = Self.daysUntilProfileExpiry(), days <= 2 {
+            w.append("App 簽章 \(days) 天內到期，請用 Sideloadly 重新簽章，否則 App 會打不開")
+        }
+        return w
+    }
+
+    func phoneBattery() -> (level: Double, charging: Bool)? {
+        let d = UIDevice.current
+        guard d.batteryLevel >= 0 else { return nil }
+        return (Double(d.batteryLevel), d.batteryState == .charging || d.batteryState == .full)
+    }
+
+    /// 讀取 embedded.mobileprovision 的 ExpirationDate（Sideloadly 簽章才有；模擬器沒有）。
+    static func daysUntilProfileExpiry() -> Int? {
+        guard let url = Bundle.main.url(forResource: "embedded", withExtension: "mobileprovision"),
+              let raw = try? Data(contentsOf: url),
+              let text = String(data: raw, encoding: .isoLatin1),
+              let start = text.range(of: "<?xml"),
+              let end = text.range(of: "</plist>") else { return nil }
+        let xml = Data(text[start.lowerBound..<end.upperBound].utf8)
+        guard let plist = try? PropertyListSerialization.propertyList(from: xml, format: nil) as? [String: Any],
+              let expiry = plist["ExpirationDate"] as? Date else { return nil }
+        return Int(expiry.timeIntervalSinceNow / 86400)
+    }
+}

@@ -1,0 +1,133 @@
+import Foundation
+import SleepGuardCore
+import SleepGuardFakes
+
+/// UI 測試模式：時間加速，假戒指與假插座照 FakeScenario 腳本送資料。
+
+final class AcceleratedClock: AppClock {
+    private let origin = Date()
+    private let speed: Double
+    init(speed: Double) { self.speed = speed }
+    func now() -> Double { Date().timeIntervalSince(origin) * speed }
+}
+
+/// 依虛擬時間把腳本步驟分送給假戒指與假插座。腳本時間從「開始監控」那一刻起算。
+@MainActor
+final class FakeDriver {
+    private let steps: [FakeStep]
+    private let clock: AppClock
+    private var index = 0
+    private var base: Double = 0
+    private var task: Task<Void, Never>?
+    private var users = 0
+    weak var ring: FakeRing?
+    weak var plug: FakePlug?
+
+    init(steps: [FakeStep], clock: AppClock) {
+        self.steps = steps
+        self.clock = clock
+    }
+
+    func attach() {
+        users += 1
+        guard task == nil else { return }
+        index = 0
+        base = clock.now()
+        task = Task { @MainActor [weak self] in
+            while !Task.isCancelled {
+                self?.pump()
+                try? await Task.sleep(for: .milliseconds(50))
+            }
+        }
+    }
+
+    func detach() {
+        users -= 1
+        if users <= 0 {
+            users = 0
+            task?.cancel()
+            task = nil
+        }
+    }
+
+    private func pump() {
+        let elapsed = clock.now() - base
+        while index < steps.count, steps[index].time <= elapsed {
+            switch steps[index].input {
+            case .ring(let r): ring?.deliver(r)
+            case .ringLost: ring?.lost()
+            case .watts(let w): plug?.deliver(w)
+            }
+            index += 1
+        }
+    }
+}
+
+@MainActor
+final class FakeRing: RingSource {
+    var onReading: ((RingReading) -> Void)?
+    var onConnected: (() -> Void)?
+    var onDisconnected: (() -> Void)?
+    var statusText = "搜尋戒指中"
+    private let driver: FakeDriver
+    private var connected = false
+
+    init(driver: FakeDriver) { self.driver = driver }
+
+    func start() { driver.ring = self; driver.attach() }
+    func stop() { driver.detach() }
+
+    func deliver(_ r: RingReading) {
+        if !connected { connected = true; statusText = "已連線"; onConnected?() }
+        onReading?(r)
+    }
+
+    func lost() {
+        connected = false
+        statusText = "斷線，重新連線中"
+        onDisconnected?()
+    }
+}
+
+@MainActor
+final class FakePlug: PlugSource {
+    var onWatts: ((Double?) -> Void)?
+    var lastError: String?
+    private let driver: FakeDriver
+
+    init(driver: FakeDriver) { self.driver = driver }
+
+    func start() { driver.plug = self; driver.attach() }
+    func stop() { driver.detach() }
+    func deliver(_ w: Double?) {
+        lastError = w == nil ? "模擬讀不到" : nil
+        onWatts?(w)
+    }
+}
+
+/// UI 測試不發出聲音，只記錄。
+@MainActor
+final class SilentAlarmOutput: AlarmOutput, KeepAliveControl {
+    private(set) var log: [String] = []
+    func startAlarm(_ level: AlarmLevel) { log.append("start:\(level)") }
+    func stopAlarm() { log.append("stop") }
+    func chime() { log.append("chime") }
+    func notify(title: String, body: String) { log.append("notify:\(title)") }
+    func begin() {}
+    func end() {}
+}
+
+@MainActor
+final class NoopWatchdog: WatchdogControl {
+    func arm() {}
+    func disarm() {}
+}
+
+@MainActor
+final class FakeChecks: DeviceChecking {
+    func preflight(settings: AlarmSettings) -> [PreflightItem] {
+        [PreflightItem(id: "fake", title: "測試模式", detail: "使用假裝置", ok: true)]
+    }
+    func warnings() -> [String] { [] }
+    func phoneBattery() -> (level: Double, charging: Bool)? { nil }
+}

@@ -13,7 +13,7 @@ public struct FakeStep: Sendable, Equatable {
 }
 
 public enum FakeScenario {
-    public static let duration = 300
+    public static let duration = 600
 
     static func reading(_ spo2: Int, hr: Int = 82) -> RingReading {
         RingReading(state: 1, spo2: spo2, motion: 10, heartRate: hr, battery: 80)
@@ -30,8 +30,8 @@ public enum FakeScenario {
     }
 
     public static let normalNight = build(spo2: { 96 + $0 % 3 }, watts: { _ in 22.5 })
-    /// 100 秒起血氧掉到 86，持續 40 秒後回升。
-    public static let lowSpO2 = build(spo2: { (100..<140).contains($0) ? 86 : 97 }, watts: { _ in 22.5 })
+    /// 100 秒起血氧掉到 86，持續 120 秒後回升。
+    public static let lowSpO2 = build(spo2: { (100..<220).contains($0) ? 86 : 97 }, watts: { _ in 22.5 })
     /// 120 秒起呼吸器耗電掉到待機（模擬拔面罩後 SmartStop 停機）。
     public static let maskOff = build(spo2: { _ in 97 }, watts: { $0 < 120 ? 22.5 : 0.6 })
 

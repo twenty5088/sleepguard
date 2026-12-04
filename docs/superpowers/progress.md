@@ -1,7 +1,7 @@
 # SleepGuard 進度斷點
 
 - status: IN_PROGRESS
-- last_active: 2026-12-04T22:50:41+08:00
+- last_active: 2026-12-04T22:55:08+08:00
 - current: Task 8 iOS app shell
 - plan: docs/superpowers/plans/2026-12-04-sleepguard.md
 - spec: docs/superpowers/specs/2026-12-04-sleepguard-design.md
