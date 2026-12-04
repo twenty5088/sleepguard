@@ -56,7 +56,12 @@ def heartbeat():
 
 
 def find_run(tok, wf, sha):
-    runs = api(f"/actions/workflows/{wf}/runs?head_sha={sha}&per_page=10", tok).get("workflow_runs", [])
+    try:
+        runs = api(f"/actions/workflows/{wf}/runs?head_sha={sha}&per_page=10", tok).get("workflow_runs", [])
+    except urllib.error.HTTPError as e:
+        if e.code == 404:  # 新加入的 workflow 剛推送時，GitHub 還沒登記
+            return None
+        raise
     return max(runs, key=lambda r: r["run_number"]) if runs else None
 
 
