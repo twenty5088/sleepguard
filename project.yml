@@ -1,0 +1,54 @@
+name: SleepGuard
+options:
+  bundleIdPrefix: com.twenty5088
+  deploymentTarget:
+    iOS: "18.0"
+  createIntermediateGroups: true
+packages:
+  SleepGuardCore:
+    path: Packages/SleepGuardCore
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    SWIFT_STRICT_CONCURRENCY: complete
+targets:
+  SleepGuard:
+    type: application
+    platform: iOS
+    sources:
+      - path: SleepGuard
+        excludes:
+          - "Resources/Info.plist"
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.twenty5088.sleepguard
+        INFOPLIST_FILE: SleepGuard/Resources/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        TARGETED_DEVICE_FAMILY: "1"
+        MARKETING_VERSION: "1.0"
+        CURRENT_PROJECT_VERSION: "1"
+    dependencies:
+      - package: SleepGuardCore
+        product: SleepGuardCore
+      - package: SleepGuardCore
+        product: SleepGuardFakes
+  SleepGuardUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: SleepGuardUITests
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: SleepGuard
+        PRODUCT_BUNDLE_IDENTIFIER: com.twenty5088.sleepguard.uitests
+    dependencies:
+      - target: SleepGuard
+schemes:
+  SleepGuard:
+    build:
+      targets:
+        SleepGuard: all
+    test:
+      targets:
+        - SleepGuardUITests
