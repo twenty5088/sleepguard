@@ -42,7 +42,7 @@
 **Interfaces:**
 - Produces: package products `SleepGuardCore`, `SleepGuardFakes`; dependency `.package(url: "https://github.com/apple/swift-crypto.git", "3.0.0"..<"4.0.0")` with products `Crypto` and `_CryptoExtras` on target `SleepGuardCore`. Platforms `.iOS(.v18), .macOS(.v15)`.
 
-- [ ] Step 1: Write `SmokeTests.testVersion`: `XCTAssertEqual(SleepGuardCore.version, "1.0")`.
+- [ ] Step 1: Write `SmokeTests.testVersion`: `XCTAssertEqual(SleepGuardInfo.version, "1.0")`.
 - [ ] Step 2: `git init`, create public GitHub repo via API (token from `git credential fill`), push; `bash scripts/ci.sh core` → expected FAIL (no `version`).
 - [ ] Step 3: Add `public enum SleepGuardCore { public static let version = "1.0" }`.
 - [ ] Step 4: `bash scripts/ci.sh core` → PASS (also proves swift-crypto resolves on Linux).

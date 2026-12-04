@@ -3,6 +3,6 @@ import XCTest
 
 final class SmokeTests: XCTestCase {
     func testVersion() {
-        XCTAssertEqual(SleepGuardCore.version, "1.0")
+        XCTAssertEqual(SleepGuardInfo.version, "1.0")
     }
 }
