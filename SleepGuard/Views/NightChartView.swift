@@ -19,11 +19,9 @@ struct NightChartView: View {
                 if failed {
                     message("無法讀取這晚的紀錄")
                 } else if let chart {
-                    if chart.spo2.isEmpty {
-                        message("這晚沒有血氧資料")
-                    } else {
-                        charts(chart)
-                    }
+                    if chart.spo2.isEmpty { message("這晚沒有血氧資料") }
+                    // 沒有血氧（戒指關閉／沒電）時，送氣色帶與警報仍要畫出來。
+                    if chart.start != nil { charts(chart) }
                     alarmList(chart)
                 } else {
                     ProgressView().frame(maxWidth: .infinity)
@@ -58,7 +56,7 @@ struct NightChartView: View {
     private func message(_ text: String) -> some View {
         Text(text)
             .foregroundStyle(.secondary)
-            .frame(maxWidth: .infinity, minHeight: 120)
+            .frame(maxWidth: .infinity, minHeight: 44)
             .accessibilityIdentifier("nightChartMessage")
     }
 
@@ -67,23 +65,37 @@ struct NightChartView: View {
     private func charts(_ c: NightChart) -> some View {
         let domain = Self.date(c.start ?? 0)...Self.date(max((c.end ?? 0), (c.start ?? 0) + 60))
         let lowest = c.spo2.map(\.spo2).min() ?? settings.spo2Crit
-        let yLow = max(50, min(lowest, settings.spo2Crit) - 5)
+        let yLow = max(50, (min(lowest, settings.spo2Crit) - 5) / 5 * 5)
+        // 送氣色帶畫在同一張圖的最下方（y 軸刻度以下），跟血氧曲線共用同一條時間軸，保證對齊。
+        let bandTop = yLow - 2
+        let bandBottom = yLow - 6
         return VStack(alignment: .leading, spacing: 6) {
             Chart {
+                ForEach(Array(c.therapy.enumerated()), id: \.offset) { _, s in
+                    RectangleMark(xStart: .value("開始", Self.date(s.start)), xEnd: .value("結束", Self.date(s.end)),
+                                  yStart: .value("色帶下緣", bandBottom), yEnd: .value("色帶上緣", bandTop))
+                        .foregroundStyle(Self.color(s.state))
+                }
                 ForEach(c.spo2, id: \.time) { p in
                     LineMark(x: .value("時間", Self.date(p.time)), y: .value("血氧", p.spo2),
                              series: .value("段", p.segment))
                         .foregroundStyle(.blue)
                         .interpolationMethod(.linear)
                 }
+                // 前後都沒讀值的孤立點，折線畫不出來，另外畫成圓點（短暫下探不能消失）。
+                ForEach(c.isolatedPoints, id: \.time) { p in
+                    PointMark(x: .value("時間", Self.date(p.time)), y: .value("血氧", p.spo2))
+                        .foregroundStyle(.blue)
+                        .symbolSize(24)
+                }
                 RuleMark(y: .value("偏低門檻", settings.spo2Low))
-                    .foregroundStyle(.yellow)
+                    .foregroundStyle(.orange)
                     .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 3]))
                 RuleMark(y: .value("過低門檻", settings.spo2Crit))
                     .foregroundStyle(.red)
                     .lineStyle(StrokeStyle(lineWidth: 1))
                 ForEach(Array(c.alarms.enumerated()), id: \.offset) { _, a in
-                    RuleMark(x: .value("警報", Self.date(a.time)))
+                    RuleMark(x: .value("警報", Self.date(a.time)), yStart: .value("下", bandTop), yEnd: .value("上", 100))
                         .foregroundStyle(Self.color(a.kind).opacity(0.8))
                         .lineStyle(StrokeStyle(lineWidth: 1.5))
                 }
@@ -92,21 +104,12 @@ struct NightChartView: View {
                 }
             }
             .chartXScale(domain: domain)
-            .chartYScale(domain: yLow...100)
-            .chartXSelection(value: $selected)
-            .frame(height: 260)
-
-            Chart {
-                ForEach(Array(c.therapy.enumerated()), id: \.offset) { _, s in
-                    RectangleMark(xStart: .value("開始", Self.date(s.start)), xEnd: .value("結束", Self.date(s.end)),
-                                  y: .value("呼吸器", "送氣"), height: 18)
-                        .foregroundStyle(Self.color(s.state))
-                }
+            .chartYScale(domain: bandBottom...100)
+            .chartYAxis {
+                AxisMarks(values: Array(stride(from: yLow, through: 100, by: 5)))
             }
-            .chartXScale(domain: domain)
-            .chartXAxis(.hidden)
-            .chartYAxis(.hidden)
-            .frame(height: 22)
+            .chartXSelection(value: $selected)
+            .frame(height: 280)
 
             legend
             Text(selectionText(c))
@@ -138,9 +141,8 @@ struct NightChartView: View {
     private func selectionText(_ c: NightChart) -> String {
         guard let selected else { return "按住圖表左右拖曳，可看各時間點的血氧與送氣狀態" }
         let t = selected.timeIntervalSince1970
-        let spo2 = c.spo2.min { abs($0.time - t) < abs($1.time - t) }.map { "血氧 \($0.spo2)%" } ?? "血氧 --"
-        let state = c.therapy.first { $0.start <= t && t < $0.end }?.state ?? .noData
-        let therapy = switch state {
+        let spo2 = c.spo2(at: t).map { "血氧 \($0)%" } ?? "血氧 --"
+        let therapy = switch c.therapy(at: t) {
         case .running: "送氣中"
         case .stopped: "停止"
         case .noData: "無資料"
