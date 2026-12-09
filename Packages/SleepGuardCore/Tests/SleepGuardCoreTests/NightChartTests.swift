@@ -120,6 +120,44 @@ final class NightChartTests: XCTestCase {
                                             NightChart.AlarmMark(time: s + 40, kind: .therapyStop)])
     }
 
+    // MARK: 審查修正（拖曳讀值、孤立點、只有插座）
+
+    func gappedCsv() -> String {
+        log { l in
+            for i in 0..<30 { l.append(reading: reading(95), at: s + Double(i)) }
+            for i in 120..<150 { l.append(reading: reading(84), at: s + Double(i)) }   // 前後都沒讀值的孤立下探
+            for i in 210..<270 { l.append(reading: reading(93), at: s + Double(i)) }
+            for (dt, w) in [(0.0, 15.0), (5, 15), (100, 15), (105, 15)] { l.append(watts: w, at: s + dt) }
+        }
+    }
+
+    func testSpO2AtOnlyWithinMeasuredBucket() {
+        let c = parse(gappedCsv())
+        XCTAssertEqual(c.spo2(at: s + 10), 95)
+        XCTAssertNil(c.spo2(at: s + 60))       // 沒讀值的時段不能借用附近的值
+        XCTAssertEqual(c.spo2(at: s + 125), 84)
+        XCTAssertNil(c.spo2(at: s - 1))
+    }
+
+    func testTherapyAt() {
+        let c = parse(gappedCsv())
+        XCTAssertEqual(c.therapy(at: s + 2), .running)
+        XCTAssertEqual(c.therapy(at: s + 50), .noData)
+        XCTAssertEqual(c.therapy(at: s + 500), .noData)
+    }
+
+    func testIsolatedPointsAreReported() {
+        XCTAssertEqual(parse(gappedCsv()).isolatedPoints, [P(time: s + 120, spo2: 84, segment: 1)])
+    }
+
+    func testFakeNightWithoutRingHasTherapyButNoSpO2() {
+        let c = parse(FakeNight.make(startedAt: s, ring: false).csv())
+        XCTAssertEqual(c.spo2, [])
+        XCTAssertTrue(c.therapy.contains { $0.state == .stopped })
+        XCTAssertTrue(c.alarms.contains { $0.kind == .therapyStop })
+        XCTAssertNotNil(c.start)
+    }
+
     func testFakeNightHasDipStopAndAlarms() {
         let c = parse(FakeNight.make(startedAt: s).csv())
         XCTAssertLessThanOrEqual(c.spo2.map(\.spo2).min() ?? 100, 85)

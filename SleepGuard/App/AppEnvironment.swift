@@ -28,12 +28,17 @@ struct AppEnvironment {
             let clock = AcceleratedClock(speed: 10)
             let driver = FakeDriver(steps: FakeScenario.named(scenarioName), clock: clock)
             let audio = SilentAlarmOutput()
-            let logStore = LogStore(folderName: "uitest-nights")
-            if arguments.contains("-seedNight") {
-                // UI 測試：先存一晚假紀錄（2 小時、含血氧下探與呼吸器停止），讓紀錄分頁有東西可點。
+            if let i = arguments.firstIndex(of: "-seedNight") {
+                // UI 測試：清空測試紀錄夾後存一晚假紀錄（2 小時、含血氧下探與呼吸器停止），讓紀錄分頁只有這一晚可點。
+                // `-seedNight plugOnly`：同一晚但沒有戒指讀值。
+                let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+                try? FileManager.default.removeItem(at: docs.appendingPathComponent("uitest-nights", isDirectory: true))
+                let ring = !(i + 1 < arguments.count && arguments[i + 1] == "plugOnly")
                 let start = Date().timeIntervalSince1970 - 3 * 3600
-                logStore.save(FakeNight.make(startedAt: start), endedAt: start + 7200, retention: 14)
+                LogStore(folderName: "uitest-nights")
+                    .save(FakeNight.make(startedAt: start, ring: ring), endedAt: start + 7200, retention: 14)
             }
+            let logStore = LogStore(folderName: "uitest-nights")
             return AppEnvironment(
                 isUITest: true,
                 clock: clock,

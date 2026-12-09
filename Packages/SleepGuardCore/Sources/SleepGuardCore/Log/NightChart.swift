@@ -48,6 +48,15 @@ public struct NightChart: Equatable, Sendable {
         self.alarms = alarms
     }
 
+    /// 時間 t 所在血氧桶的值；那個桶沒有有效讀值時回 nil（不借用附近的值）。
+    public func spo2(at t: Double) -> Int? { nil }
+
+    /// 時間 t 的送氣狀態；不在任何區段內為 `.noData`。
+    public func therapy(at t: Double) -> Therapy { .noData }
+
+    /// 前後都沒有相鄰點的孤立點（一段只有一點，折線畫不出來，要另外畫點）。
+    public var isolatedPoints: [SpO2Point] { [] }
+
     /// 解析一晚的 CSV。壞掉的行（欄位不足、時間無法解析）直接略過。
     /// - 血氧：以第一筆時間對齊，每 `bucketSeconds` 一桶取有效讀值的最低值。
     public static func parse(csv: String, settings: AlarmSettings,
