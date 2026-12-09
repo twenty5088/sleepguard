@@ -54,6 +54,8 @@ public struct NightChart: Equatable, Sendable {
                              bucketSeconds: Double = 30, wattsGapSeconds: Double = 30) -> NightChart {
         var times: [Double] = []
         var readings: [(t: Double, spo2: Int)] = []
+        var watts: [(t: Double, w: Double)] = []
+        var alarms: [AlarmMark] = []
         for line in csv.split(separator: "\n") {
             let f = line.split(separator: ",", omittingEmptySubsequences: false)
             guard f.count >= 7, let t = NightLog.parseISO(f[0]) else { continue }
@@ -61,6 +63,12 @@ public struct NightChart: Equatable, Sendable {
             if let v = Int(f[1]), let st = UInt8(f[4]) {
                 let r = RingReading(state: st, spo2: v, motion: 0, heartRate: 0, battery: 0)
                 if r.isWorn, r.spo2Valid { readings.append((t, v)) }
+            }
+            if let w = Double(f[5]) { watts.append((t, w)) }
+            if f[6].hasPrefix("raised:"),
+               let kind = AlarmKind(rawValue: String(f[6].dropFirst(7).prefix { $0 != " " })),
+               kind.level != .reminder {
+                alarms.append(AlarmMark(time: t, kind: kind))
             }
         }
         guard let start = times.min(), let end = times.max() else {
@@ -80,6 +88,29 @@ public struct NightChart: Equatable, Sendable {
             points.append(SpO2Point(time: start + Double(idx) * bucketSeconds, spo2: buckets[idx]!, segment: segment))
             prev = idx
         }
-        return NightChart(start: start, end: end, spo2: points, therapy: [], alarms: [])
+        return NightChart(start: start, end: end, spo2: points,
+                          therapy: therapySpans(watts, settings: settings, gap: wattsGapSeconds),
+                          alarms: alarms.sorted { $0.time < $1.time })
+    }
+
+    /// 送氣：≥ runWatts 送氣、< stopWatts 停止、中間沿用前一狀態（一開始視為停止）。
+    /// 每筆樣本到下一筆之間用該筆的判定；間隔超過 `gap` 為無資料。最後一筆不產生區段。
+    static func therapySpans(_ samples: [(t: Double, w: Double)], settings: AlarmSettings, gap: Double) -> [TherapySpan] {
+        let sorted = samples.sorted { $0.t < $1.t }
+        var spans: [TherapySpan] = []
+        var state = Therapy.stopped
+        func add(_ a: Double, _ b: Double, _ s: Therapy) {
+            if let last = spans.last, last.state == s, last.end == a {
+                spans[spans.count - 1] = TherapySpan(start: last.start, end: b, state: s)
+            } else {
+                spans.append(TherapySpan(start: a, end: b, state: s))
+            }
+        }
+        for (i, cur) in sorted.enumerated() where i + 1 < sorted.count {
+            if cur.w >= settings.runWatts { state = .running } else if cur.w < settings.stopWatts { state = .stopped }
+            let next = sorted[i + 1].t
+            add(cur.t, next, next - cur.t > gap ? .noData : state)
+        }
+        return spans
     }
 }
