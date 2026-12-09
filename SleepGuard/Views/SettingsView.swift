@@ -188,14 +188,22 @@ struct HistoryView: View {
                 if nights.isEmpty { Text("尚無紀錄").foregroundStyle(.secondary) }
                 ForEach(nights) { n in
                     HStack {
-                        VStack(alignment: .leading) {
-                            Text(Self.title(n.startedAt)).font(.headline)
-                            Text("時長 \(Int((n.endedAt - n.startedAt) / 60)) 分鐘・警報 \(n.eventCount) 次")
-                                .font(.footnote).foregroundStyle(.secondary)
+                        NavigationLink {
+                            NightChartView(summary: n, csvURL: model.env.logStore.csvURL(n.name), settings: model.settings)
+                        } label: {
+                            HStack {
+                                VStack(alignment: .leading) {
+                                    Text(Self.title(n.startedAt)).font(.headline)
+                                    Text("時長 \(Int((n.endedAt - n.startedAt) / 60)) 分鐘・警報 \(n.eventCount) 次")
+                                        .font(.footnote).foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                Text(n.minSpO2.map { "最低 \($0)%" } ?? "--")
+                            }
                         }
-                        Spacer()
-                        Text(n.minSpO2.map { "最低 \($0)%" } ?? "--")
+                        .accessibilityIdentifier("nightRow")
                         ShareLink(item: model.env.logStore.csvURL(n.name)) { Image(systemName: "square.and.arrow.up") }
+                            .buttonStyle(.borderless)
                     }
                 }
             }

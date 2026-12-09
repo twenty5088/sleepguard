@@ -1,0 +1,191 @@
+import Charts
+import SleepGuardCore
+import SwiftUI
+
+/// 一晚的圖表：血氧曲線（30 秒取最低）、90／85 門檻線、警報時間點、底部送氣色帶。
+struct NightChartView: View {
+    let summary: LogStore.Summary
+    let csvURL: URL
+    let settings: AlarmSettings
+
+    @State private var chart: NightChart?
+    @State private var failed = false
+    @State private var selected: Date?
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                Text(headline).font(.subheadline).foregroundStyle(.secondary)
+                if failed {
+                    message("無法讀取這晚的紀錄")
+                } else if let chart {
+                    if chart.spo2.isEmpty {
+                        message("這晚沒有血氧資料")
+                    } else {
+                        charts(chart)
+                    }
+                    alarmList(chart)
+                } else {
+                    ProgressView().frame(maxWidth: .infinity)
+                }
+            }
+            .padding()
+        }
+        .navigationTitle(HistoryView.title(summary.startedAt))
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ShareLink(item: csvURL) { Image(systemName: "square.and.arrow.up") }
+        }
+        .task { await load() }
+    }
+
+    private var headline: String {
+        let mins = Int((summary.endedAt - summary.startedAt) / 60)
+        let low = summary.minSpO2.map { "最低 \($0)%" } ?? "最低 --"
+        return "時長 \(mins / 60) 小時 \(mins % 60) 分・\(low)・警報 \(summary.eventCount) 次"
+    }
+
+    private func load() async {
+        let url = csvURL
+        let settings = settings
+        let result = await Task.detached(priority: .userInitiated) { () -> NightChart? in
+            guard let text = try? String(contentsOf: url, encoding: .utf8) else { return nil }
+            return NightChart.parse(csv: text, settings: settings)
+        }.value
+        if let result { chart = result } else { failed = true }
+    }
+
+    private func message(_ text: String) -> some View {
+        Text(text)
+            .foregroundStyle(.secondary)
+            .frame(maxWidth: .infinity, minHeight: 120)
+            .accessibilityIdentifier("nightChartMessage")
+    }
+
+    // MARK: 圖表
+
+    private func charts(_ c: NightChart) -> some View {
+        let domain = Self.date(c.start ?? 0)...Self.date(max((c.end ?? 0), (c.start ?? 0) + 60))
+        let lowest = c.spo2.map(\.spo2).min() ?? settings.spo2Crit
+        let yLow = max(50, min(lowest, settings.spo2Crit) - 5)
+        return VStack(alignment: .leading, spacing: 6) {
+            Chart {
+                ForEach(c.spo2, id: \.time) { p in
+                    LineMark(x: .value("時間", Self.date(p.time)), y: .value("血氧", p.spo2),
+                             series: .value("段", p.segment))
+                        .foregroundStyle(.blue)
+                        .interpolationMethod(.linear)
+                }
+                RuleMark(y: .value("偏低門檻", settings.spo2Low))
+                    .foregroundStyle(.yellow)
+                    .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 3]))
+                RuleMark(y: .value("過低門檻", settings.spo2Crit))
+                    .foregroundStyle(.red)
+                    .lineStyle(StrokeStyle(lineWidth: 1))
+                ForEach(Array(c.alarms.enumerated()), id: \.offset) { _, a in
+                    RuleMark(x: .value("警報", Self.date(a.time)))
+                        .foregroundStyle(Self.color(a.kind).opacity(0.8))
+                        .lineStyle(StrokeStyle(lineWidth: 1.5))
+                }
+                if let selected {
+                    RuleMark(x: .value("選取", selected)).foregroundStyle(.gray.opacity(0.5))
+                }
+            }
+            .chartXScale(domain: domain)
+            .chartYScale(domain: yLow...100)
+            .chartXSelection(value: $selected)
+            .frame(height: 260)
+
+            Chart {
+                ForEach(Array(c.therapy.enumerated()), id: \.offset) { _, s in
+                    RectangleMark(xStart: .value("開始", Self.date(s.start)), xEnd: .value("結束", Self.date(s.end)),
+                                  y: .value("呼吸器", "送氣"), height: 18)
+                        .foregroundStyle(Self.color(s.state))
+                }
+            }
+            .chartXScale(domain: domain)
+            .chartXAxis(.hidden)
+            .chartYAxis(.hidden)
+            .frame(height: 22)
+
+            legend
+            Text(selectionText(c))
+                .font(.footnote.monospacedDigit())
+                .foregroundStyle(.secondary)
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("nightChart")
+    }
+
+    private var legend: some View {
+        HStack(spacing: 12) {
+            swatch(.green, "呼吸器送氣中")
+            swatch(.gray, "停止")
+            swatch(.clear, "無資料", border: true)
+            Spacer()
+        }
+        .font(.caption)
+    }
+
+    private func swatch(_ color: Color, _ text: String, border: Bool = false) -> some View {
+        HStack(spacing: 4) {
+            RoundedRectangle(cornerRadius: 2).fill(color).frame(width: 14, height: 10)
+                .overlay(RoundedRectangle(cornerRadius: 2).stroke(.secondary, lineWidth: border ? 1 : 0))
+            Text(text)
+        }
+    }
+
+    private func selectionText(_ c: NightChart) -> String {
+        guard let selected else { return "按住圖表左右拖曳，可看各時間點的血氧與送氣狀態" }
+        let t = selected.timeIntervalSince1970
+        let spo2 = c.spo2.min { abs($0.time - t) < abs($1.time - t) }.map { "血氧 \($0.spo2)%" } ?? "血氧 --"
+        let state = c.therapy.first { $0.start <= t && t < $0.end }?.state ?? .noData
+        let therapy = switch state {
+        case .running: "送氣中"
+        case .stopped: "停止"
+        case .noData: "無資料"
+        }
+        return "\(Self.clock(t))　\(spo2)　呼吸器\(therapy)"
+    }
+
+    // MARK: 警報清單
+
+    private func alarmList(_ c: NightChart) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("警報").font(.headline)
+            if c.alarms.isEmpty {
+                Text("這晚沒有警報").foregroundStyle(.secondary)
+            }
+            ForEach(Array(c.alarms.enumerated()), id: \.offset) { _, a in
+                HStack(spacing: 8) {
+                    Circle().fill(Self.color(a.kind)).frame(width: 8, height: 8)
+                    Text(Self.clock(a.time)).monospacedDigit()
+                    Text(a.kind.title)
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("alarmRow")
+            }
+        }
+    }
+
+    // MARK: 共用
+
+    static func date(_ t: Double) -> Date { Date(timeIntervalSince1970: t) }
+
+    static func clock(_ t: Double) -> String {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "HH:mm"
+        return f.string(from: date(t))
+    }
+
+    static func color(_ kind: AlarmKind) -> Color { kind.level == .urgent ? .red : .orange }
+
+    static func color(_ state: NightChart.Therapy) -> Color {
+        switch state {
+        case .running: .green
+        case .stopped: .gray
+        case .noData: .clear
+        }
+    }
+}
