@@ -1,7 +1,7 @@
 # SleepGuard 進度斷點
 
 - status: DONE
-- last_active: 2026-12-09T21:13:03+08:00
+- last_active: 2026-12-09T21:27:16+08:00
 - current: v8 耗電門檻依實測修正（送氣 ≥10 W、停止 <5 W）；下一步 Kevin 照 docs/PhysicalDeviceTestPlan.md 實機測試
 - plan: docs/superpowers/plans/2026-12-04-sleepguard.md
 - spec: docs/superpowers/specs/2026-12-04-sleepguard-design.md
