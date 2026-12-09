@@ -82,6 +82,33 @@ public struct NightLog: Sendable {
         return "\(y)-\(p2(m))-\(p2(d))T\(p2(rem / 3600)):\(p2(rem % 3600 / 60)):\(p2(rem % 60))\(sign)\(p2(off / 3600)):\(p2(off % 3600 / 60))"
     }
 
+    /// `isoString` 的反函式：只接受 `yyyy-MM-ddTHH:mm:ss±hh:mm`（25 字元），格式不符回 nil。
+    public static func parseISO(_ s: Substring) -> Double? {
+        let b = Array(s.utf8)
+        guard b.count == 25, b[4] == 0x2D, b[7] == 0x2D, b[10] == 0x54, b[13] == 0x3A, b[16] == 0x3A, b[22] == 0x3A,
+              b[19] == 0x2B || b[19] == 0x2D else { return nil }
+        func num(_ from: Int, _ len: Int) -> Int? {
+            var v = 0
+            for i in from..<(from + len) {
+                guard (0x30...0x39).contains(b[i]) else { return nil }
+                v = v * 10 + Int(b[i] - 0x30)
+            }
+            return v
+        }
+        guard let y0 = num(0, 4), let m = num(5, 2), let d = num(8, 2), let hh = num(11, 2), let mi = num(14, 2),
+              let ss = num(17, 2), let oh = num(20, 2), let om = num(23, 2),
+              (1...12).contains(m), (1...31).contains(d), hh < 24, mi < 60, ss < 60, oh < 24, om < 60 else { return nil }
+        // Howard Hinnant 的 days_from_civil。
+        let y = m <= 2 ? y0 - 1 : y0
+        let era = (y >= 0 ? y : y - 399) / 400
+        let yoe = y - era * 400
+        let doy = (153 * (m > 2 ? m - 3 : m + 9) + 2) / 5 + d - 1
+        let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy
+        let days = era * 146097 + doe - 719468
+        let offset = (oh * 3600 + om * 60) * (b[19] == 0x2D ? -1 : 1)
+        return Double(days * 86400 + hh * 3600 + mi * 60 + ss - offset)
+    }
+
     static func p2(_ v: Int) -> String { v < 10 ? "0\(v)" : "\(v)" }
 
     static func trim(_ w: Double) -> String {
