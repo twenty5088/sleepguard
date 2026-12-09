@@ -124,7 +124,7 @@ final class NightChartTests: XCTestCase {
 
     func gappedCsv() -> String {
         log { l in
-            for i in 0..<30 { l.append(reading: reading(95), at: s + Double(i)) }
+            for i in 0..<60 { l.append(reading: reading(95), at: s + Double(i)) }        // 兩個桶：不是孤立點
             for i in 120..<150 { l.append(reading: reading(84), at: s + Double(i)) }   // 前後都沒讀值的孤立下探
             for i in 210..<270 { l.append(reading: reading(93), at: s + Double(i)) }
             for (dt, w) in [(0.0, 15.0), (5, 15), (100, 15), (105, 15)] { l.append(watts: w, at: s + dt) }
@@ -134,7 +134,7 @@ final class NightChartTests: XCTestCase {
     func testSpO2AtOnlyWithinMeasuredBucket() {
         let c = parse(gappedCsv())
         XCTAssertEqual(c.spo2(at: s + 10), 95)
-        XCTAssertNil(c.spo2(at: s + 60))       // 沒讀值的時段不能借用附近的值
+        XCTAssertNil(c.spo2(at: s + 70))       // 沒讀值的時段不能借用附近的值
         XCTAssertEqual(c.spo2(at: s + 125), 84)
         XCTAssertNil(c.spo2(at: s - 1))
     }
