@@ -86,4 +86,40 @@ final class SleepGuardUITests: XCTestCase {
         app.tabBars.buttons["設定"].tap()
         waitLabel(el(app, "spo2LowStepper"), contains: "89")
     }
+
+    @MainActor
+    private func scrollTo(_ e: XCUIElement, in app: XCUIApplication) {
+        XCTAssertTrue(e.waitForExistence(timeout: 10))
+        for _ in 0..<10 where !e.isHittable { app.swipeUp() }
+    }
+
+    @MainActor
+    private func waitText(_ e: XCUIElement, contains text: String, timeout: TimeInterval = 15,
+                          file: StaticString = #filePath, line: UInt = #line) {
+        let p = NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", text, text)
+        let result = XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: p, object: e)], timeout: timeout)
+        XCTAssertEqual(result, .completed, "「\(e.label)／\(String(describing: e.value))」不含「\(text)」", file: file, line: line)
+    }
+
+    @MainActor
+    func testAlarmSoundChoicePersists() {
+        var app = launch("normal")
+        app.tabBars.buttons["設定"].tap()
+        let picker = el(app, "urgentSoundPicker")
+        scrollTo(picker, in: app)
+        waitText(picker, contains: "原本的嗶聲")
+        picker.tap()
+        let option = app.buttons["小鳥（較柔和）"]
+        XCTAssertTrue(option.waitForExistence(timeout: 10))
+        option.tap()
+        waitText(picker, contains: "小鳥")
+        app.terminate()
+        app = XCUIApplication()
+        app.launchArguments = ["-uitest", "-scenario", "normal"]
+        app.launch()
+        app.tabBars.buttons["設定"].tap()
+        let again = el(app, "urgentSoundPicker")
+        scrollTo(again, in: app)
+        waitText(again, contains: "小鳥")
+    }
 }
