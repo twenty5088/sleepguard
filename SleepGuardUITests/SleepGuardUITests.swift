@@ -89,8 +89,10 @@ final class SleepGuardUITests: XCTestCase {
 
     @MainActor
     private func scrollTo(_ e: XCUIElement, in app: XCUIApplication) {
-        XCTAssertTrue(e.waitForExistence(timeout: 10))
-        for _ in 0..<10 where !e.isHittable { app.swipeUp() }
+        // Form 是延遲建立的清單：畫面外的列還不存在，要邊捲邊找。
+        _ = app.tabBars.firstMatch.waitForExistence(timeout: 10)
+        for _ in 0..<15 where !(e.exists && e.isHittable) { app.swipeUp() }
+        XCTAssertTrue(e.waitForExistence(timeout: 5))
     }
 
     @MainActor
