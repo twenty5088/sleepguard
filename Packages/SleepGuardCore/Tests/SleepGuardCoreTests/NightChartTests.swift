@@ -1,5 +1,6 @@
 import XCTest
 @testable import SleepGuardCore
+import SleepGuardFakes
 
 final class NightChartTests: XCTestCase {
     let s: Double = 1_765_000_000
@@ -73,5 +74,57 @@ final class NightChartTests: XCTestCase {
         let broken = lines.joined(separator: "\n") + "\n"
         XCTAssertEqual(parse(broken), parse(good))
         XCTAssertEqual(parse(good).spo2.count, 2)
+    }
+
+    // MARK: 送氣區段
+
+    typealias Span = NightChart.TherapySpan
+
+    func wattsCsv(_ samples: [(Double, Double)]) -> String {
+        log { l in for (dt, w) in samples { l.append(watts: w, at: s + dt) } }
+    }
+
+    func testTherapySpans() {
+        let csv = wattsCsv([(0, 15), (5, 15), (10, 15), (15, 3), (20, 3), (25, 15)])
+        XCTAssertEqual(parse(csv).therapy, [Span(start: s, end: s + 15, state: .running),
+                                             Span(start: s + 15, end: s + 25, state: .stopped)])
+    }
+
+    func testTherapyHysteresis() {
+        let csv = wattsCsv([(0, 7), (5, 7), (10, 15), (15, 7), (20, 3), (25, 7)])
+        XCTAssertEqual(parse(csv).therapy, [Span(start: s, end: s + 10, state: .stopped),
+                                             Span(start: s + 10, end: s + 20, state: .running),
+                                             Span(start: s + 20, end: s + 25, state: .stopped)])
+    }
+
+    func testTherapyGapIsNoData() {
+        let csv = wattsCsv([(0, 15), (5, 15), (100, 15), (105, 15)])
+        XCTAssertEqual(parse(csv).therapy, [Span(start: s, end: s + 5, state: .running),
+                                             Span(start: s + 5, end: s + 100, state: .noData),
+                                             Span(start: s + 100, end: s + 105, state: .running)])
+    }
+
+    // MARK: 警報標記
+
+    func testAlarmsOnlyRaisedNonReminder() {
+        var csv = log { l in
+            l.append(event: .raised(.spo2Crit, detail: "SpO2 84%"), at: s + 10)
+            l.append(event: .repeated(.spo2Crit), at: s + 20)
+            l.append(event: .recovered(.spo2Crit), at: s + 30)
+            l.append(event: .raised(.therapyStop, detail: ""), at: s + 40)
+            l.append(event: .raised(.phoneBattery, detail: ""), at: s + 50)
+            l.append(note: "acknowledged", at: s + 60)
+        }
+        csv += NightLog.isoString(s + 70, tzOffsetSeconds: 28800) + ",,,,,,raised:unknownKind\n"
+        XCTAssertEqual(parse(csv).alarms, [NightChart.AlarmMark(time: s + 10, kind: .spo2Crit),
+                                            NightChart.AlarmMark(time: s + 40, kind: .therapyStop)])
+    }
+
+    func testFakeNightHasDipStopAndAlarms() {
+        let c = parse(FakeNight.make(startedAt: s).csv())
+        XCTAssertLessThanOrEqual(c.spo2.map(\.spo2).min() ?? 100, 85)
+        XCTAssertTrue(c.therapy.contains { $0.state == .running })
+        XCTAssertTrue(c.therapy.contains { $0.state == .stopped })
+        XCTAssertTrue(c.alarms.contains { $0.kind == .spo2Crit })
     }
 }
