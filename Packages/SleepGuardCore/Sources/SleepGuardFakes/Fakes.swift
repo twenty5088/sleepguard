@@ -33,7 +33,7 @@ public enum FakeScenario {
     /// 100 秒起血氧掉到 86，持續 120 秒後回升。
     public static let lowSpO2 = build(spo2: { (100..<220).contains($0) ? 86 : 97 }, watts: { _ in 22.5 })
     /// 120 秒起呼吸器耗電掉到待機（模擬拔面罩後 SmartStop 停機）。
-    public static let maskOff = build(spo2: { _ in 97 }, watts: { $0 < 120 ? 22.5 : 0.6 })
+    public static let maskOff = build(spo2: { _ in 97 }, watts: { $0 < 120 ? 22.5 : 3.0 })   // 停機後回到待機約 3 W（實測）
 
     public static func named(_ name: String) -> [FakeStep] {
         switch name {

@@ -22,9 +22,10 @@ public struct AlarmSettings: Codable, Equatable, Sendable {
 
     public var plugLostSeconds: Double = 60
     public var therapyNotStartedSeconds: Double = 600
-    public var runWatts = 4.0
+    /// 2026-12-09 實測 AirCurve 11 + P110M：待機 2.5–3.6 W，送氣 18–70 W（剛啟動數秒 6.7 W）。
+    public var runWatts = 10.0
     public var runSeconds: Double = 10
-    public var stopWatts = 2.0
+    public var stopWatts = 5.0
     public var stopSeconds: Double = 20
     public var plugPollSeconds: Double = 5
 
@@ -82,5 +83,10 @@ public struct AlarmSettings: Codable, Equatable, Sendable {
         phoneBatteryLow = try v(.phoneBatteryLow, d.phoneBatteryLow)
         ringBatteryLow = try v(.ringBatteryLow, d.ringBatteryLow)
         logRetentionNights = try v(.logRetentionNights, d.logRetentionNights)
+        // v7 的舊預設 4 W / 2 W 在實機上偵測不到拔面罩（待機就有約 3 W），自動換成新預設。
+        if runWatts == 4.0 && stopWatts == 2.0 {
+            runWatts = d.runWatts
+            stopWatts = d.stopWatts
+        }
     }
 }

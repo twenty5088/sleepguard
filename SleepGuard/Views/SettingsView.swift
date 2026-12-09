@@ -147,17 +147,16 @@ struct CalibrationView: View {
                 }
             }
             Section {
-                Button("以目前平均值作為「送氣中」") {
-                    guard let mean else { return }
-                    let stop = max(0.5, (mean * 0.3 * 10).rounded() / 10)
-                    model.settings.stopWatts = stop
-                    model.settings.runWatts = max(stop + 1, (mean * 0.6 * 10).rounded() / 10)
+                Button("以最近讀值作為「送氣中」") {
+                    guard let s = TherapyCalibration.suggest(runningSamples: model.recentWatts) else { return }
+                    model.settings.stopWatts = s.stopWatts
+                    model.settings.runWatts = s.runWatts
                 }
                 .disabled(mean == nil)
                 LabeledContent("送氣判定", value: String(format: "≥ %.1f W", model.settings.runWatts))
                 LabeledContent("停止判定", value: String(format: "< %.1f W", model.settings.stopWatts))
             } footer: {
-                Text("停止門檻＝平均的 30%，送氣門檻＝平均的 60%。下次開始監控生效。")
+                Text("以最近一分鐘的最低耗電為準：送氣門檻＝最低值的 50%，停止門檻＝最低值的 20%（至少 5 W，因為呼吸器待機約 3 W）。下次開始監控生效。")
             }
         }
         .navigationTitle("插座耗電校準")
