@@ -1,10 +1,10 @@
 # SleepGuard 進度斷點
 
 - status: DONE
-- last_active: 2026-12-09T22:47:29+08:00
-- current: v10 警報聲可選（8 款含小鳥，緊急／注意分開選）；耗電門檻依實測 10 W／5 W；下一步 Kevin 實機測試
-- plan: docs/superpowers/plans/2026-12-04-sleepguard.md
-- spec: docs/superpowers/specs/2026-12-04-sleepguard-design.md
+- last_active: 2026-12-10T07:22:49+08:00
+- current: 夜間紀錄圖表完成（ios run #26：Core 108/108、UI 7/7、0 警告；ipa dist/SleepGuard-v26.ipa）；下一步 Kevin 實機看圖
+- plan: docs/superpowers/plans/2026-12-10-night-chart.md
+- spec: docs/superpowers/specs/2026-12-10-night-chart-design.md
 
 ## 完成紀錄
 - Task 1: complete（smoke 1）
@@ -25,3 +25,9 @@
   - I1 輪詢暴增、I2 保活心跳、I3 未設定插座不警報，以及 M2–M5 都已修正。
   - M1（藍牙狀態還原、背景掃描）不做，理由見 Task 8 的 Ruling。
   - 最終結果：ios run #7 通過；Core 80/80、UI 4/4、0 警告；ipa 為 dist/SleepGuard-v7.ipa。
+
+## 夜間紀錄圖表（2026-12-10）
+- spec: docs/superpowers/specs/2026-12-10-night-chart-design.md；plan: docs/superpowers/plans/2026-12-10-night-chart.md
+- Task 1–3 complete（Core 94→104、UI 5→6）；Opus 審查 0 Critical／4 Important／7 Minor，4 項 Important 皆先寫失敗測試再修（色帶對齊為結構性修正，無像素測試）。
+- 最終：ios run #26 通過；Core 108/108、UI 7/7、0 警告；ipa 為 dist/SleepGuard-v26.ipa（檔名＝CI run 編號）。
+- 延後的小問題：標題「警報 N 次」含電量提醒、時間格式器重建、拖曳時整張圖重繪、背景解析不隨離頁取消、解析可再省記憶體、缺 +05:30 時區與檔案遺失的測試。
