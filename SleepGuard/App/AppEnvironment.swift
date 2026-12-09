@@ -28,6 +28,12 @@ struct AppEnvironment {
             let clock = AcceleratedClock(speed: 10)
             let driver = FakeDriver(steps: FakeScenario.named(scenarioName), clock: clock)
             let audio = SilentAlarmOutput()
+            let logStore = LogStore(folderName: "uitest-nights")
+            if arguments.contains("-seedNight") {
+                // UI 測試：先存一晚假紀錄（2 小時、含血氧下探與呼吸器停止），讓紀錄分頁有東西可點。
+                let start = Date().timeIntervalSince1970 - 3 * 3600
+                logStore.save(FakeNight.make(startedAt: start), endedAt: start + 7200, retention: 14)
+            }
             return AppEnvironment(
                 isUITest: true,
                 clock: clock,
@@ -39,7 +45,7 @@ struct AppEnvironment {
                 watchdog: NoopWatchdog(),
                 checks: FakeChecks(),
                 settingsStore: SettingsStore(defaults: defaults),
-                logStore: LogStore(folderName: "uitest-nights"),
+                logStore: logStore,
                 credentials: CredentialStore()
             )
         }
