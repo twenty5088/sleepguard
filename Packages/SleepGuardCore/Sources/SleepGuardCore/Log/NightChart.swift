@@ -39,23 +39,34 @@ public struct NightChart: Equatable, Sendable {
     public let spo2: [SpO2Point]
     public let therapy: [TherapySpan]
     public let alarms: [AlarmMark]
+    public let bucketSeconds: Double
 
-    public init(start: Double?, end: Double?, spo2: [SpO2Point], therapy: [TherapySpan], alarms: [AlarmMark]) {
+    public init(start: Double?, end: Double?, spo2: [SpO2Point], therapy: [TherapySpan], alarms: [AlarmMark],
+                bucketSeconds: Double = 30) {
         self.start = start
         self.end = end
         self.spo2 = spo2
         self.therapy = therapy
         self.alarms = alarms
+        self.bucketSeconds = bucketSeconds
     }
 
     /// 時間 t 所在血氧桶的值；那個桶沒有有效讀值時回 nil（不借用附近的值）。
-    public func spo2(at t: Double) -> Int? { nil }
+    public func spo2(at t: Double) -> Int? {
+        spo2.first { $0.time <= t && t < $0.time + bucketSeconds }?.spo2
+    }
 
     /// 時間 t 的送氣狀態；不在任何區段內為 `.noData`。
-    public func therapy(at t: Double) -> Therapy { .noData }
+    public func therapy(at t: Double) -> Therapy {
+        therapy.first { $0.start <= t && t < $0.end }?.state ?? .noData
+    }
 
     /// 前後都沒有相鄰點的孤立點（一段只有一點，折線畫不出來，要另外畫點）。
-    public var isolatedPoints: [SpO2Point] { [] }
+    public var isolatedPoints: [SpO2Point] {
+        var count: [Int: Int] = [:]
+        for p in spo2 { count[p.segment, default: 0] += 1 }
+        return spo2.filter { count[$0.segment] == 1 }
+    }
 
     /// 解析一晚的 CSV。壞掉的行（欄位不足、時間無法解析）直接略過。
     /// - 血氧：以第一筆時間對齊，每 `bucketSeconds` 一桶取有效讀值的最低值。
@@ -81,7 +92,7 @@ public struct NightChart: Equatable, Sendable {
             }
         }
         guard let start = times.min(), let end = times.max() else {
-            return NightChart(start: nil, end: nil, spo2: [], therapy: [], alarms: [])
+            return NightChart(start: nil, end: nil, spo2: [], therapy: [], alarms: [], bucketSeconds: bucketSeconds)
         }
 
         var buckets: [Int: Int] = [:]
@@ -99,7 +110,7 @@ public struct NightChart: Equatable, Sendable {
         }
         return NightChart(start: start, end: end, spo2: points,
                           therapy: therapySpans(watts, settings: settings, gap: wattsGapSeconds),
-                          alarms: alarms.sorted { $0.time < $1.time })
+                          alarms: alarms.sorted { $0.time < $1.time }, bucketSeconds: bucketSeconds)
     }
 
     /// 送氣：≥ runWatts 送氣、< stopWatts 停止、中間沿用前一狀態（一開始視為停止）。

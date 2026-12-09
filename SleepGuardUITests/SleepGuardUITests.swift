@@ -117,6 +117,20 @@ final class SleepGuardUITests: XCTestCase {
     }
 
     @MainActor
+    func testPlugOnlyNightStillShowsTherapyBand() {
+        let app = launch("normal", extra: ["-seedNight", "plugOnly"])
+        app.tabBars.buttons["紀錄"].tap()
+        let row = app.buttons["nightRow"].firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 20))
+        row.tap()
+        let msg = el(app, "nightChartMessage")
+        XCTAssertTrue(msg.waitForExistence(timeout: 20))
+        waitText(msg, contains: "這晚沒有血氧資料")
+        XCTAssertTrue(el(app, "nightChart").waitForExistence(timeout: 10))
+        waitText(el(app, "alarmRow"), contains: "呼吸器停止送氣")
+    }
+
+    @MainActor
     func testAlarmSoundChoicePersists() {
         var app = launch("normal")
         app.tabBars.buttons["設定"].tap()
