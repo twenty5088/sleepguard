@@ -24,8 +24,12 @@ protocol PlugSource: AnyObject {
 
 @MainActor
 protocol AlarmOutput: AnyObject {
+    /// 依等級選用的警報聲（設定頁變更時立即套用）。
+    func setSounds(urgent: AlarmSound, warning: AlarmSound)
     func startAlarm(_ level: AlarmLevel)
     func stopAlarm()
+    /// 設定頁試聽（播一次 3 秒；警報響著時不播）。
+    func preview(_ sound: AlarmSound)
     func chime()
     func notify(title: String, body: String)
 }

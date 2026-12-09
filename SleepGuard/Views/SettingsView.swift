@@ -45,7 +45,22 @@ struct SettingsView: View {
                     Stepper("插座連不上 \(Int(model.settings.plugLostSeconds)) 秒才警報", value: $model.settings.plugLostSeconds, in: 20...300, step: 10)
                     Stepper("每 \(Int(model.settings.plugPollSeconds)) 秒讀一次", value: $model.settings.plugPollSeconds, in: 2...10)
                 } header: { Text("呼吸器（插座耗電）") } footer: {
-                    Text("耗電門檻請在插座到貨後用「插座耗電校準」實測設定。")
+                    Text("預設值依 2026-12 實測（待機約 3 W、送氣 18–70 W）。換了加濕器設定時，可用「插座耗電校準」重新量。")
+                }
+
+                Section {
+                    Picker("緊急警報聲", selection: $model.settings.urgentSound) {
+                        ForEach(AlarmSound.allCases, id: \.self) { Text($0.title).tag($0) }
+                    }
+                    .accessibilityIdentifier("urgentSoundPicker")
+                    .onChange(of: model.settings.urgentSound) { _, s in model.previewSound(s) }
+                    Picker("注意警報聲", selection: $model.settings.warningSound) {
+                        ForEach(AlarmSound.allCases, id: \.self) { Text($0.title).tag($0) }
+                    }
+                    .accessibilityIdentifier("warningSoundPicker")
+                    .onChange(of: model.settings.warningSound) { _, s in model.previewSound(s) }
+                } header: { Text("警報聲") } footer: {
+                    Text("選了就會試聽 3 秒。緊急：血氧過低、呼吸器停止送氣等；注意：戒指脫落、斷線、手機沒充電等。標示「較柔和」的聲音半夜可能叫不醒，緊急警報建議選大聲的。")
                 }
 
                 Section("警報") {

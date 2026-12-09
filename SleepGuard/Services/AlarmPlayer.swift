@@ -11,6 +11,12 @@ final class AlarmPlayer: NSObject, AlarmOutput, KeepAliveControl {
     private var silence: AVAudioPlayer?
     private var alarm: AVAudioPlayer?
     private var chimePlayer: AVAudioPlayer?
+    private var previewPlayer: AVAudioPlayer?
+    private var urgentSound = AlarmSound.fallback
+    private var warningSound = AlarmSound.fallback
+    /// 目前警報播的是哪個等級、哪個音檔（等級升高或換聲音時要換播放器）。
+    private var alarmLevel: AlarmLevel?
+    private var alarmFile: String?
     private var keepingAlive = false
     private var alarming = false
     private let notifications = NotificationPresenter()
@@ -50,17 +56,46 @@ final class AlarmPlayer: NSObject, AlarmOutput, KeepAliveControl {
 
     // MARK: AlarmOutput
 
+    func setSounds(urgent: AlarmSound, warning: AlarmSound) {
+        urgentSound = urgent
+        warningSound = warning
+    }
+
     func startAlarm(_ level: AlarmLevel) {
         alarming = true
         activate()
-        if alarm == nil { alarm = Self.player("alarm", loops: true, volume: 1) }
+        previewPlayer?.stop()
+        // 已在響較高等級時不降級；等級升高（例如注意 → 緊急）就換成緊急的聲音。
+        let effective = max(level, alarmLevel ?? level)
+        alarmLevel = effective
+        let file = (effective == .urgent ? urgentSound : warningSound).fileName
+        if alarm == nil || alarmFile != file {
+            alarm?.stop()
+            // 選定的音檔讀不到時，改用原本的嗶聲，確保一定會響。
+            if let p = Self.player(file, loops: true, volume: 1) {
+                alarm = p; alarmFile = file
+            } else {
+                alarm = Self.player(AlarmSound.fallback.fileName, loops: true, volume: 1)
+                alarmFile = AlarmSound.fallback.fileName
+            }
+        }
         alarm?.volume = 1
         if alarm?.isPlaying != true { alarm?.currentTime = 0; alarm?.play() }
     }
 
     func stopAlarm() {
         alarming = false
+        alarmLevel = nil
         alarm?.stop()
+    }
+
+    func preview(_ sound: AlarmSound) {
+        guard !alarming else { return }
+        activate()
+        previewPlayer?.stop()
+        previewPlayer = Self.player(sound.fileName, loops: false, volume: 1)
+            ?? Self.player(AlarmSound.fallback.fileName, loops: false, volume: 1)
+        previewPlayer?.play()
     }
 
     func chime() {
@@ -113,14 +148,16 @@ final class AlarmPlayer: NSObject, AlarmOutput, KeepAliveControl {
         Task { @MainActor [weak self] in
             self?.silence = nil
             self?.alarm = nil
+            self?.alarmFile = nil
             self?.chimePlayer = nil
+            self?.previewPlayer = nil
             self?.resume()
         }
     }
 
     private func resume() {
         if keepingAlive { begin() }
-        if alarming { startAlarm(.urgent) }
+        if alarming { startAlarm(alarmLevel ?? .urgent) }
     }
 }
 

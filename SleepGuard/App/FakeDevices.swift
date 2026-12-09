@@ -109,7 +109,9 @@ final class FakePlug: PlugSource {
 @MainActor
 final class SilentAlarmOutput: AlarmOutput, KeepAliveControl {
     private(set) var log: [String] = []
+    func setSounds(urgent: AlarmSound, warning: AlarmSound) { log.append("sounds:\(urgent.rawValue),\(warning.rawValue)") }
     func startAlarm(_ level: AlarmLevel) { log.append("start:\(level)") }
+    func preview(_ sound: AlarmSound) { log.append("preview:\(sound.rawValue)") }
     func stopAlarm() { log.append("stop") }
     func chime() { log.append("chime") }
     func notify(title: String, body: String) { log.append("notify:\(title)") }

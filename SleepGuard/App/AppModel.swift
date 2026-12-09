@@ -19,6 +19,7 @@ final class AppModel {
         didSet {
             env.settingsStore.save(settings)
             session.update(settings: settings)
+            env.alarm.setSounds(urgent: settings.urgentSound, warning: settings.warningSound)
         }
     }
 
@@ -38,6 +39,7 @@ final class AppModel {
         session = MonitorSession(settings: s)
         now = env.clock.now()
         warnings = env.checks.warnings()
+        env.alarm.setSounds(urgent: s.urgentSound, warning: s.warningSound)
     }
 
     var isMonitoring: Bool { snapshot.isMonitoring }
@@ -106,6 +108,8 @@ final class AppModel {
             self.env.alarm.stopAlarm()
         }
     }
+
+    func previewSound(_ sound: AlarmSound) { env.alarm.preview(sound) }
 
     // MARK: - 事件
 
