@@ -18,9 +18,20 @@ public struct NightLog: Sendable {
         self.tzOffsetSeconds = tzOffsetSeconds
     }
 
+    /// 上一筆寫入的戒指列（秒、讀值），用來略過同一秒內的重複讀值。
+    private var lastRing: (second: Int, reading: RingReading)?
+
+    /// 戒指每秒被詢問十幾次、讀值每秒才更新一次：同一秒內 CSV 欄位（spo2、hr、motion、state）
+    /// 和上一筆戒指列完全相同時不再寫入（電量不在 CSV 裡，不算差異）。
     public mutating func append(reading r: RingReading, at t: Double) {
-        rows.append(Row(time: t, reading: r, watts: nil, event: nil))
         if r.isWorn, r.spo2Valid { minSpO2 = min(minSpO2 ?? r.spo2, r.spo2) }
+        let second = Int(t.rounded(.down))
+        if let last = lastRing, last.second == second, last.reading.spo2 == r.spo2,
+           last.reading.heartRate == r.heartRate, last.reading.motion == r.motion, last.reading.state == r.state {
+            return
+        }
+        lastRing = (second, r)
+        rows.append(Row(time: t, reading: r, watts: nil, event: nil))
     }
 
     public mutating func append(watts: Double, at t: Double) {
