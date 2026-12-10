@@ -88,22 +88,27 @@ final class CredentialStore {
         var isComplete: Bool { !host.isEmpty && !email.isEmpty && !password.isEmpty }
     }
 
-    private let service = "sleepguard.tapo"
+    private let keychain = KeychainItems(service: "sleepguard.tapo")
     private let hostKey = "tapoHost"
 
     func load() -> Credentials? {
         let host = UserDefaults.standard.string(forKey: hostKey) ?? ""
-        let email = read("email") ?? ""
-        let password = read("password") ?? ""
+        let email = keychain.read("email") ?? ""
+        let password = keychain.read("password") ?? ""
         if host.isEmpty && email.isEmpty && password.isEmpty { return nil }
         return Credentials(host: host, email: email, password: password)
     }
 
     func save(_ c: Credentials) {
         UserDefaults.standard.set(c.host.trimmingCharacters(in: .whitespaces), forKey: hostKey)
-        write("email", c.email.trimmingCharacters(in: .whitespaces))
-        write("password", c.password)
+        keychain.write("email", c.email.trimmingCharacters(in: .whitespaces))
+        keychain.write("password", c.password)
     }
+}
+
+/// 一組 Keychain 項目（同一個 service，只存在這支手機、不同步到 iCloud）。
+struct KeychainItems {
+    let service: String
 
     private func query(_ account: String) -> [String: Any] {
         [kSecClass as String: kSecClassGenericPassword,
@@ -111,7 +116,7 @@ final class CredentialStore {
          kSecAttrAccount as String: account]
     }
 
-    private func read(_ account: String) -> String? {
+    func read(_ account: String) -> String? {
         var q = query(account)
         q[kSecReturnData as String] = true
         q[kSecMatchLimit as String] = kSecMatchLimitOne
@@ -120,7 +125,7 @@ final class CredentialStore {
         return String(data: data, encoding: .utf8)
     }
 
-    private func write(_ account: String, _ value: String) {
+    func write(_ account: String, _ value: String) {
         let data = Data(value.utf8)
         let q = query(account)
         let status = SecItemUpdate(q as CFDictionary, [kSecValueData as String: data] as CFDictionary)
@@ -130,5 +135,55 @@ final class CredentialStore {
             add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
             SecItemAdd(add as CFDictionary, nil)
         }
+    }
+
+    func delete(_ account: String) {
+        SecItemDelete(query(account) as CFDictionary)
+    }
+}
+
+/// 上傳到 Google Drive 的設定：網址與金鑰存 Keychain；開關、已上傳紀錄、狀態文字存 UserDefaults。
+@MainActor
+final class UploadStore {
+    static let neverUploaded = "尚未上傳"
+    private let keychain = KeychainItems(service: "sleepguard.upload")
+    private let defaults: UserDefaults
+    private let enabledKey = "uploadEnabled"
+    private let uploadedKey = "uploadedNights"
+    private let statusKey = "uploadStatus"
+
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+    }
+
+    func load() -> UploadConfig {
+        UploadConfig(enabled: defaults.bool(forKey: enabledKey),
+                     url: keychain.read("url") ?? "", key: keychain.read("key") ?? "")
+    }
+
+    func save(_ c: UploadConfig) {
+        defaults.set(c.enabled, forKey: enabledKey)
+        keychain.write("url", c.url)
+        keychain.write("key", c.key)
+    }
+
+    /// 紀錄名稱 → 上次成功上傳的時間（只留最新 30 筆）。
+    var uploaded: [String: Double] {
+        get { defaults.dictionary(forKey: uploadedKey) as? [String: Double] ?? [:] }
+        set {
+            let kept = newValue.sorted { $0.value > $1.value }.prefix(30)
+            defaults.set(Dictionary(uniqueKeysWithValues: kept.map { ($0.key, $0.value) }), forKey: uploadedKey)
+        }
+    }
+
+    var status: String {
+        get { defaults.string(forKey: statusKey) ?? Self.neverUploaded }
+        set { defaults.set(newValue, forKey: statusKey) }
+    }
+
+    func reset() {
+        for k in [enabledKey, uploadedKey, statusKey] { defaults.removeObject(forKey: k) }
+        keychain.delete("url")
+        keychain.delete("key")
     }
 }

@@ -22,6 +22,13 @@ protocol PlugSource: AnyObject {
     func stop()
 }
 
+/// 夜間紀錄上傳（正式版走 Apps Script → Google Drive；UI 測試用假上傳器）。
+@MainActor
+protocol NightUploading: AnyObject {
+    func ping(url: String, key: String) async -> UploadReply
+    func upload(url: String, key: String, name: String, csv: String) async -> UploadReply
+}
+
 @MainActor
 protocol AlarmOutput: AnyObject {
     /// 依等級選用的警報聲（設定頁變更時立即套用）。

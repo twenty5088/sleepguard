@@ -17,10 +17,15 @@ struct AppEnvironment {
     let settingsStore: SettingsStore
     let logStore: LogStore
     let credentials: CredentialStore
+    let uploader: NightUploading
+    let uploadStore: UploadStore
 
     static func make(arguments: [String]) -> AppEnvironment {
         let defaults = UserDefaults.standard
-        if arguments.contains("-resetSettings") { SettingsStore(defaults: defaults).reset() }
+        if arguments.contains("-resetSettings") {
+            SettingsStore(defaults: defaults).reset()
+            UploadStore(defaults: defaults).reset()
+        }
         if arguments.contains("-uitest") {
             let scenarioName = arguments.firstIndex(of: "-scenario").flatMap { i in
                 i + 1 < arguments.count ? arguments[i + 1] : nil
@@ -51,7 +56,9 @@ struct AppEnvironment {
                 checks: FakeChecks(),
                 settingsStore: SettingsStore(defaults: defaults),
                 logStore: logStore,
-                credentials: CredentialStore()
+                credentials: CredentialStore(),
+                uploader: FakeUploader(),
+                uploadStore: UploadStore(defaults: defaults)
             )
         }
         let player = AlarmPlayer()
@@ -71,7 +78,9 @@ struct AppEnvironment {
             checks: DeviceChecks(audio: player, credentials: credentials),
             settingsStore: SettingsStore(defaults: defaults),
             logStore: LogStore(folderName: "nights"),
-            credentials: credentials
+            credentials: credentials,
+            uploader: DriveUploader(),
+            uploadStore: UploadStore(defaults: defaults)
         )
     }
 }

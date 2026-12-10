@@ -15,6 +15,8 @@ struct SettingsView: View {
                     Toggle("呼吸器插座（Tapo P110M）", isOn: $model.settings.plugEnabled)
                     NavigationLink("插座連線設定") { PlugSetupView(model: model) }
                     NavigationLink("插座耗電校準") { CalibrationView(model: model) }
+                    NavigationLink("上傳到 Google Drive") { UploadSettingsView(model: model) }
+                        .accessibilityIdentifier("uploadSettingsLink")
                 } header: { Text("裝置") }
 
                 Section {

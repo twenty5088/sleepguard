@@ -134,3 +134,15 @@ final class FakeChecks: DeviceChecking {
     func warnings() -> [String] { [] }
     func phoneBattery() -> (level: Double, charging: Bool)? { nil }
 }
+
+/// UI 測試的假上傳器：金鑰 `test-key` 才成功，不發出任何網路請求。
+@MainActor
+final class FakeUploader: NightUploading {
+    private(set) var uploadCount = 0
+    func ping(url: String, key: String) async -> UploadReply { reply(key) }
+    func upload(url: String, key: String, name: String, csv: String) async -> UploadReply {
+        uploadCount += 1
+        return reply(key)
+    }
+    private func reply(_ key: String) -> UploadReply { key == "test-key" ? .ok : .failed(DriveUploadReplyText.badKey) }
+}

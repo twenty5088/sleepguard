@@ -22,6 +22,7 @@ struct RootView: View {
         .sheet(isPresented: $model.showPreflight) {
             PreflightView(items: model.preflightItems, onStart: { model.start() }, onCancel: { model.showPreflight = false })
         }
+        .task { model.uploadPendingNights() }
     }
 }
 

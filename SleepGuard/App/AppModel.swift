@@ -13,6 +13,11 @@ final class AppModel {
     private(set) var warnings: [String] = []
     private(set) var recentWatts: [Double] = []
     var preflightItems: [PreflightItem] = []
+    /// 上傳到 Google Drive 的設定（設定頁直接綁定，變更即存）。
+    var uploadConfig: UploadConfig {
+        didSet { env.uploadStore.save(uploadConfig) }
+    }
+    private(set) var uploadStatus: String
     var showPreflight = false
 
     var settings: AlarmSettings {
@@ -30,9 +35,12 @@ final class AppModel {
     private var tickTask: Task<Void, Never>?
     private var lastBatteryCheck: Double = 0
     private var lastLogSave: Double = 0
+    private var uploadScheduler = UploadScheduler()
 
     init(env: AppEnvironment) {
         self.env = env
+        uploadConfig = env.uploadStore.load()
+        uploadStatus = env.uploadStore.status
         var s = env.settingsStore.load()
         if env.isUITest { s.plugEnabled = true }
         settings = s
@@ -57,6 +65,7 @@ final class AppModel {
         session.update(settings: settings)
         session.start(at: t, tzOffsetSeconds: TimeZone.current.secondsFromGMT())
         lastLogSave = t
+        uploadScheduler.reset(at: t)
         recentWatts = []
         plugError = nil
         env.keepAlive.begin()
@@ -86,6 +95,9 @@ final class AppModel {
         let t = env.clock.now()
         perform(session.stop(at: t))
         saveLog()
+        if uploadConfig.isReady, session.log.rows.count > 0, uploadScheduler.beginNow() {
+            uploadNights([LogStore.name(for: session.log.startedAt)])
+        }
         ring?.stop(); ring = nil
         plug?.stop(); plug = nil
         tickTask?.cancel(); tickTask = nil
@@ -161,6 +173,9 @@ final class AppModel {
         if t - lastLogSave >= 300 {
             lastLogSave = t
             saveLog()
+            if uploadConfig.isReady, uploadScheduler.begin(at: t) {
+                uploadNights([LogStore.name(for: session.log.startedAt)])
+            }
         }
         snapshot = session.snapshot
         refreshRingStatus()
@@ -187,6 +202,59 @@ final class AppModel {
         } else {
             ringStatusText = ring?.statusText ?? "未啟用"
         }
+    }
+
+    // MARK: - 上傳到 Google Drive
+
+    /// 設定頁「測試連線」：只檢查網址與金鑰，不看開關。
+    func testUploadConnection() {
+        let c = uploadConfig
+        guard c.trimmedURL.hasPrefix("https://") else {
+            setUploadStatus(DriveUpload.statusText(.failed("網址必須是 https:// 開頭"), at: env.clock.now(),
+                                                   tzOffsetSeconds: TimeZone.current.secondsFromGMT(), isPing: true))
+            return
+        }
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            let reply = await self.env.uploader.ping(url: c.trimmedURL, key: c.trimmedKey)
+            self.setUploadStatus(DriveUpload.statusText(reply, at: self.env.clock.now(),
+                                                        tzOffsetSeconds: TimeZone.current.secondsFromGMT(), isPing: true))
+        }
+    }
+
+    /// App 開啟時補傳：最近 2 晚中，本機紀錄比上次成功上傳還新的（例如停止那一刻沒有網路）。
+    func uploadPendingNights() {
+        guard uploadConfig.isReady, !isMonitoring else { return }
+        let nights = env.logStore.list().map { (name: $0.name, endedAt: $0.endedAt) }
+        let names = DriveUpload.pending(nights: nights, uploaded: env.uploadStore.uploaded)
+        guard !names.isEmpty, uploadScheduler.beginNow() else { return }
+        uploadNights(names)
+    }
+
+    /// 逐一上傳本機已存好的紀錄檔（呼叫前已由 scheduler 標記進行中）。失敗只更新狀態文字，不發警報。
+    private func uploadNights(_ names: [String]) {
+        let c = uploadConfig
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            for name in names {
+                guard let csv = try? String(contentsOf: self.env.logStore.csvURL(name), encoding: .utf8) else { continue }
+                let reply = await self.env.uploader.upload(url: c.trimmedURL, key: c.trimmedKey, name: name, csv: csv)
+                let t = self.env.clock.now()
+                if reply == .ok {
+                    var u = self.env.uploadStore.uploaded
+                    u[name] = t
+                    self.env.uploadStore.uploaded = u
+                }
+                self.setUploadStatus(DriveUpload.statusText(reply, at: t,
+                                                            tzOffsetSeconds: TimeZone.current.secondsFromGMT(), isPing: false))
+            }
+            self.uploadScheduler.finish()
+        }
+    }
+
+    private func setUploadStatus(_ text: String) {
+        uploadStatus = text
+        env.uploadStore.status = text
     }
 
     private func saveLog() {
