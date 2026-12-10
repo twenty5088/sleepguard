@@ -4,19 +4,22 @@ const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('fs'), vm = require('vm'), path = require('path');
 
-const src = fs.readFileSync(path.join(__dirname, '../../appsscript/Code.template.gs'), 'utf8')
-  .replace("'__KEY__'", "'k'");
+const template = fs.readFileSync(path.join(__dirname, '../../appsscript/Code.template.gs'), 'utf8');
+const src = template.replace("'__KEY__'", "'k'");
 
-function folder(name) {
+function folder(name, opts = {}) {
   return {
     name, folders: [], files: [],
     getName() { return this.name; },
     getFoldersByName(n) { return iter(this.folders.filter(f => f.name === n)); },
-    createFolder(n) { const f = folder(n); this.folders.push(f); return f; },
+    createFolder(n) { const f = folder(n, opts); this.folders.push(f); return f; },
     getFilesByName(n) { return iter(this.files.filter(f => f.name === n && !f.trashed)); },
     createFile(blob) {
+      if (opts.failCreate) throw new Error('quota');
       const f = { name: blob.name, mime: blob.mime, text: Buffer.from(blob.bytes).toString('utf8'), trashed: false,
-        setTrashed(v) { this.trashed = v; }, getSize() { return blob.bytes.length; } };
+        setTrashed(v) { this.trashed = v; },
+        setContent(t) { this.text = t; return this; },
+        getSize() { return Buffer.byteLength(this.text, 'utf8'); } };
       this.files.push(f);
       return f;
     },
@@ -24,13 +27,14 @@ function folder(name) {
 }
 function iter(arr) { let i = 0; return { hasNext: () => i < arr.length, next: () => arr[i++] }; }
 
-function load() {
-  const root = folder('我的雲端硬碟');
+function load(code = src, opts = {}) {
+  const root = folder('我的雲端硬碟', opts);
   const ctx = {
     DriveApp: { getRootFolder: () => root },
     Utilities: {
       base64Decode: s => Array.from(Buffer.from(s, 'base64')),
-      newBlob: (bytes, mime, name) => ({ bytes, mime, name }),
+      newBlob: (bytes, mime, name) => ({ bytes, mime, name,
+        getDataAsString: cs => Buffer.from(bytes).toString(cs === 'UTF-8' ? 'utf8' : cs) }),
     },
     ContentService: {
       MimeType: { JSON: 'json' },
@@ -38,7 +42,7 @@ function load() {
     },
   };
   vm.createContext(ctx);
-  vm.runInContext(src, ctx);
+  vm.runInContext(code, ctx);
   const post = body => JSON.parse(ctx.doPost({ postData: { contents: typeof body === 'string' ? body : JSON.stringify(body) } }).text);
   const records = () => {
     const a = root.folders.find(f => f.name === '睡眠守護');
@@ -86,13 +90,27 @@ test('upload creates folders and file with decoded content', () => {
   assert.strictEqual(files[0].text, csv);
 });
 
-test('second upload trashes old file of same name', () => {
+test('second upload updates the same file in place (nothing goes to trash)', () => {
   const { post, records } = load();
   post({ key: 'k', action: 'upload', name: '20261211-0302.csv', data: b64('a\n') });
-  post({ key: 'k', action: 'upload', name: '20261211-0302.csv', data: b64('a\nb\n') });
+  const r = post({ key: 'k', action: 'upload', name: '20261211-0302.csv', data: b64('a\n血氧\n') });
+  assert.deepStrictEqual(r, { ok: true, size: Buffer.byteLength('a\n血氧\n', 'utf8') });
   const files = records().files;
-  assert.strictEqual(files.length, 2);
-  assert.strictEqual(files[0].trashed, true);
-  assert.strictEqual(files[1].trashed, false);
-  assert.strictEqual(files[1].text, 'a\nb\n');
+  assert.strictEqual(files.length, 1);
+  assert.strictEqual(files[0].trashed, false);
+  assert.strictEqual(files[0].text, 'a\n血氧\n');
+});
+
+test('template key not replaced: every request is refused', () => {
+  const { post } = load(template);
+  assert.deepStrictEqual(post({ key: '__KEY__', action: 'ping' }), { ok: false, error: '金鑰尚未設定' });
+  assert.deepStrictEqual(post({ key: '__KEY__', action: 'upload', name: '20261211-0302.csv', data: b64(csv) }),
+    { ok: false, error: '金鑰尚未設定' });
+});
+
+test('drive failure returns a JSON error, not an HTML error page', () => {
+  const { post } = load(src, { failCreate: true });
+  const r = post({ key: 'k', action: 'upload', name: '20261211-0302.csv', data: b64(csv) });
+  assert.strictEqual(r.ok, false);
+  assert.match(r.error, /^Drive 寫入失敗/);
 });
