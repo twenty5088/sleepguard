@@ -118,7 +118,15 @@ public struct UploadScheduler: Sendable {
         return true
     }
 
-    public mutating func finish() {
+    /// 停止監測：若有上傳進行中，排一次「等它結束後馬上再傳」。（stub）
+    public mutating func beginOrQueue() -> Bool {
+        beginNow()
+    }
+
+    /// 上傳結束。回傳 true 代表有排隊的上傳，呼叫端要馬上再傳一次（仍維持進行中）。（stub）
+    @discardableResult
+    public mutating func finish() -> Bool {
         inFlight = false
+        return false
     }
 }

@@ -100,4 +100,28 @@ final class DriveUploadTests: XCTestCase {
         XCTAssertEqual(DriveUpload.statusText(.failed("網路無法連線"), at: t, tzOffsetSeconds: 28800, isPing: false),
                        "上次上傳 03:12 失敗：網路無法連線")
     }
+
+    /// 審查 Important 1：10 分鐘那輪還在傳時按停止，等那輪結束後要馬上再傳一次（最後一段紀錄不能漏）。
+    func testStopDuringFlightRunsAgainAfterFinish() {
+        var s = UploadScheduler()
+        s.reset(at: 0)
+        XCTAssertTrue(s.begin(at: 600))
+        XCTAssertFalse(s.beginOrQueue())   // 正在傳：不疊加，但排隊
+        XCTAssertTrue(s.finish())          // 結束時告訴呼叫端「再傳一次」
+        XCTAssertFalse(s.beginNow())       // 再傳那次仍算進行中
+        XCTAssertFalse(s.finish())         // 沒有排隊了
+        XCTAssertTrue(s.beginNow())
+    }
+
+    /// 審查 Minor 1（升級）：開始監測的 reset 不能清掉進行中的上傳，否則會疊加。
+    func testResetKeepsInFlight() {
+        var s = UploadScheduler()
+        s.reset(at: 0)
+        XCTAssertTrue(s.begin(at: 600))
+        s.reset(at: 700)
+        XCTAssertFalse(s.beginNow())
+        XCTAssertFalse(s.begin(at: 1300))
+        XCTAssertFalse(s.finish())
+        XCTAssertTrue(s.begin(at: 1300))
+    }
 }
