@@ -34,7 +34,13 @@ final class SleepGuardUITests: XCTestCase {
         XCTAssertTrue(start.waitForExistence(timeout: 20))
         start.tap()
         let anyway = app.buttons["preflightStartButton"]
-        if anyway.waitForExistence(timeout: 5) { anyway.tap() }
+        if anyway.waitForExistence(timeout: 5) {
+            let hittable = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isHittable == true"), object: anyway)
+            if XCTWaiter().wait(for: [hittable], timeout: 10) != .completed {
+                print("UI-DUMP preflightStartButton not hittable:\n\(app.debugDescription)")
+            }
+            anyway.tap()
+        }
         XCTAssertTrue(app.buttons["stopButton"].waitForExistence(timeout: 10))
     }
 
@@ -190,6 +196,8 @@ final class SleepGuardUITests: XCTestCase {
         el(app, "uploadTestButton").tap()
         waitLabel(el(app, "uploadStatus"), contains: "連線成功")
 
+        // iOS 若仍跳出「儲存密碼」提示，按掉它（系統語言可能是英文或中文）。
+        for label in ["Not Now", "現在不要", "以後再說"] where app.buttons[label].exists { app.buttons[label].tap() }
         app.navigationBars.buttons.element(boundBy: 0).tap()   // 回設定首頁（確保鍵盤已收起、分頁列可點）
         XCTAssertTrue(el(app, "uploadSettingsLink").waitForExistence(timeout: 10))
         app.tabBars.buttons["監控"].tap()

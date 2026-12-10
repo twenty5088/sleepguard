@@ -13,11 +13,14 @@ struct UploadSettingsView: View {
                     .accessibilityIdentifier("uploadEnabledToggle")
                 TextField("網頁應用程式網址（https://…/exec）", text: $model.uploadConfig.url)
                     .keyboardType(.URL)
+                    .textContentType(.URL)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                     .focused($editing)
                     .accessibilityIdentifier("uploadURLField")
+                // 標成一次性代碼：避免 iOS 把「網址＋密碼欄」當成登入表單而跳出「儲存密碼」提示。
                 SecureField("金鑰", text: $model.uploadConfig.key)
+                    .textContentType(.oneTimeCode)
                     .focused($editing)
                     .accessibilityIdentifier("uploadKeyField")
             } footer: {
