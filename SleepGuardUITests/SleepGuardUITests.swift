@@ -190,6 +190,8 @@ final class SleepGuardUITests: XCTestCase {
         el(app, "uploadTestButton").tap()
         waitLabel(el(app, "uploadStatus"), contains: "連線成功")
 
+        app.navigationBars.buttons.element(boundBy: 0).tap()   // 回設定首頁（確保鍵盤已收起、分頁列可點）
+        XCTAssertTrue(el(app, "uploadSettingsLink").waitForExistence(timeout: 10))
         app.tabBars.buttons["監控"].tap()
         startMonitoring(app)
         app.buttons["stopButton"].tap()
