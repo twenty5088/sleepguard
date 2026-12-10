@@ -1,10 +1,10 @@
 # SleepGuard 進度斷點
 
 - status: DONE
-- last_active: 2026-12-10T07:22:49+08:00
-- current: 夜間紀錄圖表完成（ios run #26：Core 108/108、UI 7/7、0 警告；ipa dist/SleepGuard-v26.ipa）；下一步 Kevin 實機看圖
-- plan: docs/superpowers/plans/2026-12-10-night-chart.md
-- spec: docs/superpowers/specs/2026-12-10-night-chart-design.md
+- last_active: 2026-12-11T06:20:31+08:00
+- current: 夜間紀錄上傳 Google Drive 完成：ios #39 Core 122/122、UI 8/8、警告 0；core.yml #47 綠；安裝檔 dist/SleepGuard-v39.ipa。待 Kevin 部署 Apps Script（appsscript/README.md）與實機驗證。
+- plan: docs/superpowers/plans/2026-12-11-night-upload.md
+- spec: docs/superpowers/specs/2026-12-11-night-upload-design.md
 
 ## 完成紀錄
 - Task 1: complete（smoke 1）
