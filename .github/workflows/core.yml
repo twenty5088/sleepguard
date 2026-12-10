@@ -20,3 +20,12 @@ jobs:
         if: always()
         run: |
           grep -E "Executed [0-9]+ tests?" core-test.log | tail -1 >> "$GITHUB_STEP_SUMMARY" || true
+
+  gs-tests:
+    # Apps Script 上傳端點（appsscript/Code.template.gs）的 Node 測試。
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apps Script tests
+        run: node --version && node --test tests/gs/*.test.js
