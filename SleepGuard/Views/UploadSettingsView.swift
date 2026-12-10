@@ -18,9 +18,11 @@ struct UploadSettingsView: View {
                     .autocorrectionDisabled()
                     .focused($editing)
                     .accessibilityIdentifier("uploadURLField")
-                // 標成一次性代碼：避免 iOS 把「網址＋密碼欄」當成登入表單而跳出「儲存密碼」提示。
-                SecureField("金鑰", text: $model.uploadConfig.key)
-                    .textContentType(.oneTimeCode)
+                // 用一般文字欄而非 SecureField：密碼欄會讓 iOS 跳出「儲存密碼？」，按下去金鑰會同步到 iCloud 鑰匙圈。
+                TextField("金鑰", text: $model.uploadConfig.key)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .privacySensitive()
                     .focused($editing)
                     .accessibilityIdentifier("uploadKeyField")
             } footer: {

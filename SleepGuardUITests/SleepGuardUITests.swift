@@ -190,7 +190,7 @@ final class SleepGuardUITests: XCTestCase {
         el(app, "uploadTestButton").tap()
         waitLabel(el(app, "uploadStatus"), contains: "連線失敗：金鑰錯誤")
 
-        // 密碼欄重新輸入時 iOS 可能先清空：先刪 5 個字再輸入，兩種情況結果都是 test-key。
+        // 先刪掉 wrong（5 個字）再輸入 test-key。
         key.tap()
         key.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 5) + "test-key")
         el(app, "uploadTestButton").tap()
