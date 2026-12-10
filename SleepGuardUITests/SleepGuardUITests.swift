@@ -151,4 +151,51 @@ final class SleepGuardUITests: XCTestCase {
         scrollTo(again, in: app)
         waitText(again, contains: "小鳥")
     }
+
+    @MainActor
+    private func openUploadSettings(_ app: XCUIApplication) {
+        app.tabBars.buttons["設定"].tap()
+        let link = el(app, "uploadSettingsLink")
+        scrollTo(link, in: app)
+        link.tap()
+        XCTAssertTrue(el(app, "uploadStatus").waitForExistence(timeout: 10))
+    }
+
+    /// 上傳到 Google Drive：開關關著不傳；金鑰錯誤顯示原因；金鑰正確可連線；停止監控時上傳當晚紀錄（假上傳器）。
+    @MainActor
+    func testUploadSettingsAndUploadOnStop() {
+        let app = launch("normal")
+        startMonitoring(app)
+        app.buttons["stopButton"].tap()
+        XCTAssertTrue(app.buttons["startButton"].waitForExistence(timeout: 10))
+
+        openUploadSettings(app)
+        waitLabel(el(app, "uploadStatus"), contains: "尚未上傳")   // 開關關著：完全沒上傳
+
+        let toggle = el(app, "uploadEnabledToggle")
+        toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
+        XCTAssertEqual(toggle.value as? String, "1")
+        let url = el(app, "uploadURLField")
+        url.tap()
+        url.typeText("https://example.invalid/exec")
+        let key = el(app, "uploadKeyField")
+        key.tap()
+        key.typeText("wrong")
+        el(app, "uploadTestButton").tap()
+        waitLabel(el(app, "uploadStatus"), contains: "連線失敗：金鑰錯誤")
+
+        // 密碼欄重新輸入時 iOS 可能先清空：先刪 5 個字再輸入，兩種情況結果都是 test-key。
+        key.tap()
+        key.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 5) + "test-key")
+        el(app, "uploadTestButton").tap()
+        waitLabel(el(app, "uploadStatus"), contains: "連線成功")
+
+        app.tabBars.buttons["監控"].tap()
+        startMonitoring(app)
+        app.buttons["stopButton"].tap()
+        XCTAssertTrue(app.buttons["startButton"].waitForExistence(timeout: 10))
+        openUploadSettings(app)
+        waitLabel(el(app, "uploadStatus"), contains: "上次上傳")
+        waitLabel(el(app, "uploadStatus"), contains: "成功")
+    }
 }
