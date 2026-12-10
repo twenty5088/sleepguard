@@ -11,10 +11,13 @@ final class DriveUploader: NightUploading {
     }
 
     func upload(url: String, key: String, name: String, csv: String) async -> UploadReply {
-        // 停止監控後切到背景時，請系統讓上傳做完。
-        let task = UIApplication.shared.beginBackgroundTask(withName: "night-upload", expirationHandler: nil)
+        // 停止監控後切到背景時，請系統讓上傳做完；時間到一定要結束，否則系統會終止 App。
+        let token = BackgroundTaskToken()
+        token.id = UIApplication.shared.beginBackgroundTask(withName: "night-upload") {
+            Task { @MainActor in token.end() }
+        }
         let reply = await post(url, body: DriveUpload.uploadBody(key: key, name: name, csv: csv))
-        if task != .invalid { UIApplication.shared.endBackgroundTask(task) }
+        token.end()
         return reply
     }
 
@@ -30,5 +33,17 @@ final class DriveUploader: NightUploading {
         } catch {
             return DriveUpload.reply(status: nil, body: nil)
         }
+    }
+}
+
+/// 背景工作的識別碼：正常結束或系統時間到，兩條路都只結束一次。
+@MainActor
+private final class BackgroundTaskToken {
+    var id: UIBackgroundTaskIdentifier = .invalid
+
+    func end() {
+        guard id != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(id)
+        id = .invalid
     }
 }

@@ -95,7 +95,7 @@ final class AppModel {
         let t = env.clock.now()
         perform(session.stop(at: t))
         saveLog()
-        if uploadConfig.isReady, session.log.rows.count > 0, uploadScheduler.beginNow() {
+        if uploadConfig.isReady, session.log.rows.count > 0, uploadScheduler.beginOrQueue() {
             uploadNights([LogStore.name(for: session.log.startedAt)])
         }
         ring?.stop(); ring = nil
@@ -237,18 +237,22 @@ final class AppModel {
         Task { @MainActor [weak self] in
             guard let self else { return }
             for name in names {
+                // 記「讀檔當下」而非「傳完」的時間：傳的途中又存了新內容（endedAt 較晚），下次開 App 仍會補傳。
+                let readAt = self.env.clock.now()
                 guard let csv = try? String(contentsOf: self.env.logStore.csvURL(name), encoding: .utf8) else { continue }
                 let reply = await self.env.uploader.upload(url: c.trimmedURL, key: c.trimmedKey, name: name, csv: csv)
-                let t = self.env.clock.now()
                 if reply == .ok {
                     var u = self.env.uploadStore.uploaded
-                    u[name] = t
+                    u[name] = readAt
                     self.env.uploadStore.uploaded = u
                 }
-                self.setUploadStatus(DriveUpload.statusText(reply, at: t,
+                self.setUploadStatus(DriveUpload.statusText(reply, at: self.env.clock.now(),
                                                             tzOffsetSeconds: TimeZone.current.secondsFromGMT(), isPing: false))
             }
-            self.uploadScheduler.finish()
+            // 傳的途中按了停止：馬上再傳一次當晚最新的紀錄。
+            if self.uploadScheduler.finish() {
+                self.uploadNights([LogStore.name(for: self.session.log.startedAt)])
+            }
         }
     }
 

@@ -92,15 +92,15 @@ public struct UploadScheduler: Sendable {
     private let interval: Double
     private var lastAttempt: Double = 0
     private var inFlight = false
+    private var queued = false
 
     public init(interval: Double = DriveUpload.intervalSeconds) {
         self.interval = interval
     }
 
-    /// 開始監測：從 `t` 起算第一個間隔。
+    /// 開始監測：從 `t` 起算第一個間隔。不動進行中的上傳（它結束時自己會 finish）。
     public mutating func reset(at t: Double) {
         lastAttempt = t
-        inFlight = false
     }
 
     /// 到期且沒有進行中的上傳 → 標記進行中並回傳 true。
@@ -118,14 +118,20 @@ public struct UploadScheduler: Sendable {
         return true
     }
 
-    /// 停止監測：若有上傳進行中，排一次「等它結束後馬上再傳」。（stub）
+    /// 停止監測：若有上傳進行中，排一次「等它結束後馬上再傳」，不疊加也不漏掉最後一段。
     public mutating func beginOrQueue() -> Bool {
-        beginNow()
+        if beginNow() { return true }
+        queued = true
+        return false
     }
 
-    /// 上傳結束。回傳 true 代表有排隊的上傳，呼叫端要馬上再傳一次（仍維持進行中）。（stub）
+    /// 上傳結束。回傳 true 代表有排隊的上傳，呼叫端要馬上再傳一次（仍維持進行中）。
     @discardableResult
     public mutating func finish() -> Bool {
+        if queued {
+            queued = false
+            return true
+        }
         inFlight = false
         return false
     }
