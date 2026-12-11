@@ -208,4 +208,22 @@ final class SleepGuardUITests: XCTestCase {
         waitLabel(el(app, "uploadStatus"), contains: "上次上傳")
         waitLabel(el(app, "uploadStatus"), contains: "成功")
     }
+
+    /// 監控中 App 被關掉：重開後提示「意外中斷」。一按開始就已建檔，所以不到第一個 5 分鐘被關掉也有紀錄可指。
+    @MainActor
+    func testInterruptedMonitoringShowsNoticeOnRelaunch() {
+        let app = launch("normal")
+        startMonitoring(app)
+        app.terminate()
+
+        let again = XCUIApplication()
+        again.launchArguments = ["-uitest", "-scenario", "normal"]   // 不重設：要讀到上次留下的監控標記
+        again.launch()
+        let notice = el(again, "interruptedNotice")
+        XCTAssertTrue(notice.waitForExistence(timeout: 20))
+        waitLabel(notice, contains: "最後紀錄到")
+        again.buttons["dismissInterruptedButton"].tap()
+        let gone = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: notice)
+        XCTAssertEqual(XCTWaiter().wait(for: [gone], timeout: 10), .completed)
+    }
 }

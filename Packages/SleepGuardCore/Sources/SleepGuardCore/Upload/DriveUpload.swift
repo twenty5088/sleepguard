@@ -32,7 +32,8 @@ public enum DriveUploadReplyText {
 
 /// 上傳的純邏輯：組請求、解讀回覆、補傳清單、狀態文字。網路請求本身在 App 層。
 public enum DriveUpload {
-    public static let intervalSeconds: Double = 600
+    /// 每次存檔後就上傳：間隔與存檔相同。
+    public static let intervalSeconds: Double = NightLog.saveIntervalSeconds
     public static let timeoutSeconds: Double = 60
 
     public static func pingBody(key: String) -> Data {

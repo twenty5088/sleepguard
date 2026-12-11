@@ -7,6 +7,9 @@ public struct NightLog: Sendable {
         public let event: String?
     }
 
+    /// 監控中每隔多久存一次檔（Kevin 2026-12-11：5 分鐘一筆即可，存完就上傳）。
+    public static let saveIntervalSeconds: Double = 300
+
     public let startedAt: Double
     public let tzOffsetSeconds: Int
     public private(set) var rows: [Row] = []
