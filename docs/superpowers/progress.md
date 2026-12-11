@@ -1,8 +1,8 @@
 # SleepGuard 進度斷點
 
 - status: DONE
-- last_active: 2026-12-11T06:20:31+08:00
-- current: 夜間紀錄上傳 Google Drive 完成：ios #39 Core 122/122、UI 8/8、警告 0；core.yml #47 綠；安裝檔 dist/SleepGuard-v39.ipa。待 Kevin 部署 Apps Script（appsscript/README.md）與實機驗證。
+- last_active: 2026-12-11T22:12:00+08:00
+- current: v42：一按開始就建檔、每 5 分鐘存檔後上傳、App 被意外關掉後重開會提示並在紀錄尾端標記 interrupted。ios #42 Core 125/125、UI 9/9、警告 0；安裝檔 dist/SleepGuard-v42.ipa。待 Kevin 部署 Apps Script 與實機驗證。
 - plan: docs/superpowers/plans/2026-12-11-night-upload.md
 - spec: docs/superpowers/specs/2026-12-11-night-upload-design.md
 
