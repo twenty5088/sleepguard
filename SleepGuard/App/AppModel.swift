@@ -18,6 +18,8 @@ final class AppModel {
         didSet { env.uploadStore.save(uploadConfig) }
     }
     private(set) var uploadStatus: String
+    /// 上次監控被意外中斷（App 被 iOS 關掉或當掉）時，開啟 App 顯示的提示。
+    private(set) var interruptedNotice: String?
     var showPreflight = false
 
     var settings: AlarmSettings {
@@ -48,6 +50,7 @@ final class AppModel {
         now = env.clock.now()
         warnings = env.checks.warnings()
         env.alarm.setSounds(urgent: s.urgentSound, warning: s.warningSound)
+        checkInterruptedNight()
     }
 
     var isMonitoring: Bool { snapshot.isMonitoring }
@@ -86,6 +89,10 @@ final class AppModel {
             p.start()
         }
         snapshot = session.snapshot
+        interruptedNotice = nil
+        // 一按開始就建檔並記下「監控中」，不必等第一個 5 分鐘：之後 App 被關掉也有紀錄、重開會提示。
+        env.activeNight.name = LogStore.name(for: session.log.startedAt)
+        saveLog()
         refreshRingStatus()
         startTicking()
         env.keepAlive.heartbeat()
@@ -95,6 +102,7 @@ final class AppModel {
         let t = env.clock.now()
         perform(session.stop(at: t))
         saveLog()
+        env.activeNight.name = nil
         if uploadConfig.isReady, session.log.rows.count > 0, uploadScheduler.beginOrQueue() {
             uploadNights([LogStore.name(for: session.log.startedAt)])
         }
@@ -170,7 +178,7 @@ final class AppModel {
             }
             warnings = env.checks.warnings()
         }
-        if t - lastLogSave >= 300 {
+        if t - lastLogSave >= NightLog.saveIntervalSeconds {
             lastLogSave = t
             saveLog()
             if uploadConfig.isReady, uploadScheduler.begin(at: t) {
@@ -202,6 +210,24 @@ final class AppModel {
         } else {
             ringStatusText = ring?.statusText ?? "未啟用"
         }
+    }
+
+    func dismissInterruptedNotice() { interruptedNotice = nil }
+
+    /// 開 App 時發現上次的「監控中」標記還在：在那晚紀錄尾端標記中斷點、清掉已上傳記號讓它補傳，並顯示提示。
+    private func checkInterruptedNight() {
+        guard let name = env.activeNight.name else { return }
+        env.activeNight.name = nil
+        let tz = TimeZone.current.secondsFromGMT()
+        let night = env.logStore.list().first { $0.name == name }
+        if let night {
+            env.logStore.appendLine(name, MonitorInterruption.csvLine(at: night.endedAt, tzOffsetSeconds: tz))
+            var u = env.uploadStore.uploaded
+            u[name] = nil
+            env.uploadStore.uploaded = u
+        }
+        interruptedNotice = MonitorInterruption.notice(startedAt: night?.startedAt, lastSavedAt: night?.endedAt,
+                                                       tzOffsetSeconds: tz)
     }
 
     // MARK: - 上傳到 Google Drive

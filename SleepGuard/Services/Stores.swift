@@ -56,6 +56,14 @@ final class LogStore {
         prune(keep: retention)
     }
 
+    /// 在紀錄檔尾端補一列（例如意外中斷標記）；檔案不存在就不做。
+    func appendLine(_ name: String, _ line: String) {
+        guard let h = try? FileHandle(forWritingTo: csvURL(name)) else { return }
+        defer { try? h.close() }
+        _ = try? h.seekToEnd()
+        try? h.write(contentsOf: Data(line.utf8))
+    }
+
     func list() -> [Summary] {
         let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
         return files.filter { $0.pathExtension == "json" }
@@ -76,6 +84,22 @@ final class LogStore {
         f.dateFormat = "yyyyMMdd-HHmm"
         return f.string(from: Date(timeIntervalSince1970: t))
     }
+}
+
+/// 監控進行中的紀錄名稱：按開始時寫入、按停止時清掉。App 重開還留著，就代表上次監控被意外中斷。
+@MainActor
+final class ActiveNightStore {
+    private let defaults: UserDefaults
+    private let key = "monitoringNight"
+
+    init(defaults: UserDefaults = .standard) { self.defaults = defaults }
+
+    var name: String? {
+        get { defaults.string(forKey: key) }
+        set { defaults.set(newValue, forKey: key) }
+    }
+
+    func reset() { defaults.removeObject(forKey: key) }
 }
 
 /// Tapo 帳密存在 Keychain（只在本機、不進紀錄）；插座 IP 存在 UserDefaults。

@@ -8,6 +8,20 @@ struct MonitorView: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 16) {
+                    if let notice = model.interruptedNotice {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Label(notice, systemImage: "exclamationmark.octagon.fill")
+                                .font(.callout)
+                                .foregroundStyle(.red)
+                                .accessibilityIdentifier("interruptedNotice")
+                            Button("知道了") { model.dismissInterruptedNotice() }
+                                .font(.callout.bold())
+                                .accessibilityIdentifier("dismissInterruptedButton")
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(12)
+                        .background(.red.opacity(0.1), in: RoundedRectangle(cornerRadius: 12))
+                    }
                     ForEach(model.warnings, id: \.self) { w in
                         Label(w, systemImage: "exclamationmark.triangle.fill")
                             .font(.callout)

@@ -26,7 +26,7 @@ struct UploadSettingsView: View {
                     .focused($editing)
                     .accessibilityIdentifier("uploadKeyField")
             } footer: {
-                Text("每 10 分鐘上傳當晚紀錄；上傳失敗不影響警報。部署步驟見 repo 的 appsscript/README.md。網址與金鑰只存在這支手機的鑰匙圈。")
+                Text("每 5 分鐘存檔並上傳當晚紀錄；上傳失敗不影響警報。部署步驟見 repo 的 appsscript/README.md。網址與金鑰只存在這支手機的鑰匙圈。")
             }
             Section {
                 Button("測試連線") {
