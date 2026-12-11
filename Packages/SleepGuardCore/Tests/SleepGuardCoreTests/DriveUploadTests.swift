@@ -60,14 +60,17 @@ final class DriveUploadTests: XCTestCase {
 
     // MARK: 排程
 
+    /// Kevin 2026-12-11：每 5 分鐘存一次檔，存完就上傳（上傳間隔＝存檔間隔）。
     func testSchedulerInterval() {
+        XCTAssertEqual(NightLog.saveIntervalSeconds, 300)
+        XCTAssertEqual(DriveUpload.intervalSeconds, NightLog.saveIntervalSeconds)
         var s = UploadScheduler()
         s.reset(at: 0)
+        XCTAssertFalse(s.begin(at: 299))
+        XCTAssertTrue(s.begin(at: 300))
+        s.finish()
         XCTAssertFalse(s.begin(at: 599))
         XCTAssertTrue(s.begin(at: 600))
-        s.finish()
-        XCTAssertFalse(s.begin(at: 1199))
-        XCTAssertTrue(s.begin(at: 1200))
     }
 
     func testInFlightBlocksNewAttempt() {
@@ -101,7 +104,7 @@ final class DriveUploadTests: XCTestCase {
                        "上次上傳 03:12 失敗：網路無法連線")
     }
 
-    /// 審查 Important 1：10 分鐘那輪還在傳時按停止，等那輪結束後要馬上再傳一次（最後一段紀錄不能漏）。
+    /// 審查 Important 1：上一輪還在傳時按停止，等那輪結束後要馬上再傳一次（最後一段紀錄不能漏）。
     func testStopDuringFlightRunsAgainAfterFinish() {
         var s = UploadScheduler()
         s.reset(at: 0)
