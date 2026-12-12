@@ -111,7 +111,7 @@ final class MonitorSessionTests: XCTestCase {
     }
 
     func testFakeScenariosDriveExpectedAlarms() {
-        var settings = AlarmSettings(); settings.plugEnabled = true
+        var settings = AlarmSettings(); settings.plugEnabled = true; settings.cpapEnabled = true
         func run(_ scenario: [FakeStep]) -> Set<AlarmKind> {
             var s = MonitorSession(settings: settings)
             s.start(at: 0)
@@ -123,6 +123,7 @@ final class MonitorSessionTests: XCTestCase {
                     case .ring(let reading): _ = s.ringReading(reading, at: scenario[i].time)
                     case .ringLost: _ = s.ringDisconnected(at: scenario[i].time)
                     case .watts(let w): _ = s.plugSample(watts: w, at: scenario[i].time)
+                    case .cpap(let c): _ = s.cpapSample(c, at: scenario[i].time)
                     }
                     i += 1
                 }
@@ -134,6 +135,10 @@ final class MonitorSessionTests: XCTestCase {
         XCTAssertEqual(run(FakeScenario.normalNight), [])
         XCTAssertTrue(run(FakeScenario.lowSpO2).contains(.spo2Low))
         XCTAssertTrue(run(FakeScenario.maskOff).contains(.therapyStop))
+        let leak = run(FakeScenario.cpapLeak)
+        XCTAssertTrue(leak.contains(.cpapMaskOff))
+        XCTAssertFalse(leak.contains(.cpapStopped))
+        XCTAssertTrue(run(FakeScenario.cpapStop).contains(.cpapStopped))
     }
 }
 
