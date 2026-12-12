@@ -10,6 +10,7 @@ final class AppModel {
     private(set) var now: Double = 0
     private(set) var ringStatusText = "未連線"
     private(set) var plugError: String?
+    private(set) var cpapStatusText = "未啟用"
     private(set) var warnings: [String] = []
     private(set) var recentWatts: [Double] = []
     var preflightItems: [PreflightItem] = []
@@ -34,6 +35,7 @@ final class AppModel {
     private var session: MonitorSession
     private var ring: RingSource?
     private var plug: PlugSource?
+    private var cpap: CpapSource?
     private var tickTask: Task<Void, Never>?
     private var lastBatteryCheck: Double = 0
     private var lastLogSave: Double = 0
@@ -44,7 +46,11 @@ final class AppModel {
         uploadConfig = env.uploadStore.load()
         uploadStatus = env.uploadStore.status
         var s = env.settingsStore.load()
-        if env.isUITest { s.plugEnabled = true }
+        if env.isUITest {
+            s.plugEnabled = true
+            // `-cpap`：UI 測試開啟呼吸器藍牙（假呼吸器照情境腳本送數值）。
+            s.cpapEnabled = ProcessInfo.processInfo.arguments.contains("-cpap")
+        }
         settings = s
         session = MonitorSession(settings: s)
         now = env.clock.now()
@@ -88,6 +94,12 @@ final class AppModel {
             plug = p
             p.start()
         }
+        if settings.cpapEnabled {
+            let c = env.makeCpap()
+            c.onSample = { [weak self] s in self?.cpapSample(s) }
+            cpap = c
+            c.start()
+        }
         snapshot = session.snapshot
         interruptedNotice = nil
         // 一按開始就建檔並記下「監控中」，不必等第一個 5 分鐘：之後 App 被關掉也有紀錄、重開會提示。
@@ -108,11 +120,13 @@ final class AppModel {
         }
         ring?.stop(); ring = nil
         plug?.stop(); plug = nil
+        cpap?.stop(); cpap = nil
         tickTask?.cancel(); tickTask = nil
         env.watchdog.disarm()
         env.keepAlive.end()
         snapshot = session.snapshot
         ringStatusText = "未連線"
+        refreshCpapStatus()
     }
 
     func acknowledge() {
@@ -143,6 +157,24 @@ final class AppModel {
         perform(session.ringDisconnected(at: env.clock.now()))
         snapshot = session.snapshot
         refreshRingStatus()
+    }
+
+    private func cpapSample(_ s: CpapSample) {
+        perform(session.cpapSample(s, at: env.clock.now()))
+        snapshot = session.snapshot
+        refreshCpapStatus()
+    }
+
+    private func refreshCpapStatus() {
+        guard snapshot.isMonitoring, settings.cpapEnabled else {
+            cpapStatusText = settings.cpapEnabled ? "未連線" : "未啟用"
+            return
+        }
+        if let at = snapshot.lastCpapAt, env.clock.now() - at < 10, snapshot.cpap != .unknown {
+            cpapStatusText = snapshot.cpap.title
+        } else {
+            cpapStatusText = cpap?.statusText ?? "未連線"
+        }
     }
 
     private func plugSample(_ w: Double?) {
@@ -187,6 +219,7 @@ final class AppModel {
         }
         snapshot = session.snapshot
         refreshRingStatus()
+        refreshCpapStatus()
     }
 
     private func perform(_ actions: [MonitorAction]) {

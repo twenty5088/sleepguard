@@ -22,6 +22,16 @@ protocol PlugSource: AnyObject {
     func stop()
 }
 
+/// 呼吸器藍牙（AirCurve 11）：每 2 秒送一筆治療數值。
+@MainActor
+protocol CpapSource: AnyObject {
+    var onSample: ((CpapSample) -> Void)? { get set }
+    /// 給畫面看的連線狀態（例如「搜尋呼吸器中」「配對已失效」）。
+    var statusText: String { get }
+    func start()
+    func stop()
+}
+
 /// 夜間紀錄上傳（正式版走 Apps Script → Google Drive；UI 測試用假上傳器）。
 @MainActor
 protocol NightUploading: AnyObject {

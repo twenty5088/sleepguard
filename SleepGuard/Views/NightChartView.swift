@@ -22,6 +22,8 @@ struct NightChartView: View {
                     if chart.spo2.isEmpty { message("這晚沒有血氧資料") }
                     // 沒有血氧（戒指關閉／沒電）時，送氣色帶與警報仍要畫出來。
                     if chart.start != nil { charts(chart) }
+                    if let s = chart.cpapSummary { cpapSummary(s) }
+                    if chart.start != nil, !chart.leak.isEmpty || !chart.respRate.isEmpty { cpapCharts(chart) }
                     alarmList(chart)
                 } else {
                     ProgressView().frame(maxWidth: .infinity)
@@ -148,6 +150,74 @@ struct NightChartView: View {
         case .noData: "無資料"
         }
         return "\(Self.clock(t))　\(spo2)　呼吸器\(therapy)"
+    }
+
+    // MARK: 呼吸器藍牙
+
+    private func cpapSummary(_ s: CpapNightSummary) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("呼吸器").font(.headline)
+            ForEach(s.displayLines, id: \.self) { Text($0).font(.callout) }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(12)
+        .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 12))
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("cpapSummary")
+    }
+
+    /// 漏氣（L/min，30 秒取最大）與呼吸頻率（次/分，30 秒平均），跟血氧圖共用時間軸與選取線。
+    private func cpapCharts(_ c: NightChart) -> some View {
+        let domain = Self.date(c.start ?? 0)...Self.date(max((c.end ?? 0), (c.start ?? 0) + 60))
+        let leakHigh = settings.cpapLeakHigh * 60
+        let leakTop = max(leakHigh * 1.2, (c.leak.map(\.value).max() ?? 0) * 60 * 1.1)
+        return VStack(alignment: .leading, spacing: 6) {
+            Text("漏氣（L/min）").font(.subheadline)
+            Chart {
+                ForEach(c.leak, id: \.time) { p in
+                    LineMark(x: .value("時間", Self.date(p.time)), y: .value("漏氣", p.value * 60),
+                             series: .value("段", p.segment))
+                        .foregroundStyle(.purple)
+                }
+                RuleMark(y: .value("大量漏氣", leakHigh))
+                    .foregroundStyle(.red)
+                    .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 3]))
+                if let selected { RuleMark(x: .value("選取", selected)).foregroundStyle(.gray.opacity(0.5)) }
+            }
+            .chartXScale(domain: domain)
+            .chartYScale(domain: 0...leakTop)
+            .chartXSelection(value: $selected)
+            .frame(height: 140)
+
+            Text("呼吸頻率（次/分）").font(.subheadline)
+            Chart {
+                ForEach(c.respRate, id: \.time) { p in
+                    LineMark(x: .value("時間", Self.date(p.time)), y: .value("呼吸", p.value),
+                             series: .value("段", p.segment))
+                        .foregroundStyle(.teal)
+                }
+                if let selected { RuleMark(x: .value("選取", selected)).foregroundStyle(.gray.opacity(0.5)) }
+            }
+            .chartXScale(domain: domain)
+            .chartXSelection(value: $selected)
+            .frame(height: 120)
+            Text(cpapSelectionText(c))
+                .font(.footnote.monospacedDigit())
+                .foregroundStyle(.secondary)
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("cpapCharts")
+    }
+
+    private func cpapSelectionText(_ c: NightChart) -> String {
+        guard let selected else { return "紅色虛線是「大量漏氣」警報門檻" }
+        let t = selected.timeIntervalSince1970
+        func near(_ pts: [NightChart.ValuePoint]) -> Double? {
+            pts.last { $0.time <= t && t - $0.time < c.bucketSeconds }?.value
+        }
+        let leak = near(c.leak).map { "漏氣 \(Int(($0 * 60).rounded())) L/min" } ?? "漏氣 --"
+        let rr = near(c.respRate).map { "呼吸 \(Int($0.rounded())) 次/分" } ?? "呼吸 --"
+        return "\(Self.clock(t))　\(leak)　\(rr)"
     }
 
     // MARK: 警報清單

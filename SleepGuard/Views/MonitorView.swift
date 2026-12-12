@@ -38,6 +38,10 @@ struct MonitorView: View {
                               extra: batteryText, id: "ringStatus")
                     statusRow(icon: "wind", title: "呼吸器", value: therapyText,
                               extra: wattsText, id: "therapyStatus")
+                    if model.settings.cpapEnabled {
+                        statusRow(icon: "lungs", title: "呼吸器藍牙", value: model.cpapStatusText,
+                                  extra: cpapValueText, id: "cpapStatus")
+                    }
                     if model.isMonitoring {
                         Text(lastSeenText)
                             .font(.footnote)
@@ -81,6 +85,12 @@ struct MonitorView: View {
         guard model.isMonitoring, let r = model.snapshot.lastReading,
               let at = model.snapshot.lastReadingAt, model.now - at < 10 || model.now == 0 else { return nil }
         return r
+    }
+
+    private var cpapValueText: String? {
+        guard model.isMonitoring, let s = model.snapshot.lastCpap,
+              let at = model.snapshot.lastCpapAt, model.now - at < 10 || model.now == 0 else { return nil }
+        return s.displayText
     }
 
     private var spo2Text: String {

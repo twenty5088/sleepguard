@@ -1,0 +1,341 @@
+import CoreBluetooth
+import Foundation
+import Observation
+import SleepGuardCore
+
+/// ResMed Air11（AirCurve 11）藍牙服務與特徵值。
+enum As11Gatt {
+    static let service = CBUUID(string: "FD56")
+    static let tx = CBUUID(string: "A6220002-35F1-4B20-AFAE-CB089D2044AA")   // 手機 → 機器
+    static let rx = CBUUID(string: "A6220003-35F1-4B20-AFAE-CB089D2044AA")   // 機器 → 手機（通知）
+    static let namePrefix = "ResMed"
+}
+
+/// 用 CoreBluetooth 連呼吸器、讀即時治療數值（每 2 秒一筆）。
+/// 安全：握手與指令都由 Core 的 As11Link 產生，只會送出白名單內的讀取類指令，不會改機器設定或啟停治療。
+/// 模式：monitor＝監控時用已存的配對恢復連線；pair＝設定頁配對（等使用者輸入機器螢幕上的 4 位數）。
+@MainActor
+final class CpapClient: NSObject, CpapSource {
+    enum Mode: Equatable {
+        case monitor
+        case pair(device: UUID)
+    }
+
+    var onSample: ((CpapSample) -> Void)?
+    /// 握手階段變化（設定頁顯示「請輸入密碼」「配對成功」）。
+    var onPhase: ((As11Link.Phase) -> Void)?
+    private(set) var statusText = "準備中"
+
+    private let store: CpapPairingStore
+    private let mode: Mode
+    private var central: CBCentralManager?
+    private var peripheral: CBPeripheral?
+    private var txChar: CBCharacteristic?
+    private var writeType: CBCharacteristicWriteType = .withoutResponse
+    private var writeQueue: [Data] = []
+    private var link = As11Link(credentials: nil)
+    private var running = false
+    /// 配對失效時不再自動重連（避免一直對機器送 RequestSession）。
+    private var blocked = false
+    private var connectedAt: Date?
+    private var lastDataAt: Date?
+    private var watchTask: Task<Void, Never>?
+
+    init(store: CpapPairingStore, mode: Mode = .monitor) {
+        self.store = store
+        self.mode = mode
+    }
+
+    func start() {
+        running = true
+        blocked = false
+        if mode == .monitor, store.load() == nil {
+            statusText = "尚未配對（設定 → 呼吸器藍牙）"
+            blocked = true
+        }
+        if central == nil {
+            central = CBCentralManager(delegate: self, queue: nil)
+        } else {
+            connectOrScan()
+        }
+        watchTask?.cancel()
+        watchTask = Task { @MainActor [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(5))
+                self?.watch()
+            }
+        }
+    }
+
+    func stop() {
+        running = false
+        watchTask?.cancel(); watchTask = nil
+        central?.stopScan()
+        if let p = peripheral { central?.cancelPeripheralConnection(p) }
+        peripheral = nil
+        txChar = nil
+        writeQueue = []
+        statusText = "未連線"
+    }
+
+    /// 設定頁：使用者輸入機器螢幕上的 4 位數。
+    func submitPasskey(_ code: String) {
+        handle(link.submitPasskey(code))
+    }
+
+    // MARK: - 連線
+
+    private var targetID: UUID? {
+        switch mode {
+        case .monitor: store.deviceID
+        case .pair(let id): id
+        }
+    }
+
+    private func connectOrScan() {
+        guard running, !blocked, let central, central.state == .poweredOn else { return }
+        if let p = peripheral, p.state == .connected || p.state == .connecting { return }
+        guard let id = targetID else {
+            statusText = "尚未選擇呼吸器（設定 → 呼吸器藍牙）"
+            return
+        }
+        if let p = central.retrievePeripherals(withIdentifiers: [id]).first {
+            connect(p)
+        } else {
+            statusText = "搜尋呼吸器中"
+            central.scanForPeripherals(withServices: nil, options: nil)
+        }
+    }
+
+    private func connect(_ p: CBPeripheral) {
+        peripheral = p
+        p.delegate = self
+        statusText = "連線中"
+        connectedAt = Date()
+        central?.connect(p, options: nil)
+    }
+
+    /// 每 5 秒：握手卡住 40 秒或串流中 30 秒沒資料，就斷線重連（監控模式）。
+    private func watch() {
+        guard running, mode == .monitor, !blocked, let p = peripheral, p.state == .connected else { return }
+        let now = Date()
+        let stuck = link.phase != .streaming && now.timeIntervalSince(connectedAt ?? now) > 40
+        let silent = link.phase == .streaming && now.timeIntervalSince(lastDataAt ?? now) > 30
+        if stuck || silent {
+            statusText = stuck ? "呼吸器沒有回應，重新連線" : "呼吸器停止傳送數值，重新連線"
+            central?.cancelPeripheralConnection(p)
+        }
+    }
+
+    private func handleDisconnect() {
+        txChar = nil
+        writeQueue = []
+        guard running, let p = peripheral else { return }
+        if case .failed(let msg) = link.phase {
+            statusText = msg
+        } else {
+            statusText = "斷線，重新連線中"
+        }
+        guard !blocked, mode == .monitor else { return }
+        connectedAt = Date()
+        // iOS 的連線請求不會逾時：機器回到範圍內就會自動連上（背景也可以）。
+        central?.connect(p, options: nil)
+    }
+
+    // MARK: - 握手與資料
+
+    private func beginLink() {
+        switch mode {
+        case .monitor: link = As11Link(credentials: store.load())
+        case .pair: link = As11Link(credentials: nil, pair: true)
+        }
+        lastDataAt = Date()
+        handle(link.begin())
+    }
+
+    private func handle(_ out: As11Link.Output) {
+        if let c = out.paired {
+            store.save(c)
+            if let p = peripheral { store.setDevice(id: p.identifier, name: p.name ?? "ResMed") }
+        }
+        for frame in out.send { enqueue(frame) }
+        if !out.samples.isEmpty {
+            lastDataAt = Date()
+            for s in out.samples { onSample?(s.sample) }
+        }
+        if out.needsPairing, mode == .monitor { blocked = true }
+        statusText = Self.text(link.phase, last: out.samples.last?.sample)
+        onPhase?(link.phase)
+    }
+
+    private static func text(_ phase: As11Link.Phase, last: CpapSample?) -> String {
+        switch phase {
+        case .idle: "準備中"
+        case .pairing: "配對中"
+        case .awaitingPasskey: "請輸入呼吸器螢幕上的 4 位數"
+        case .resuming: "驗證配對中"
+        case .starting: "開始讀取數值"
+        case .streaming: last.map { "已連線：\($0.displayText)" } ?? "已連線"
+        case .failed(let msg): msg
+        }
+    }
+
+    /// 依連線允許的長度切段寫入；不需回應的寫入要等系統說可以送才送（避免丟資料）。
+    private func enqueue(_ frame: [UInt8]) {
+        guard let p = peripheral else { return }
+        let size = max(20, p.maximumWriteValueLength(for: writeType))
+        var i = 0
+        while i < frame.count {
+            writeQueue.append(Data(frame[i..<min(i + size, frame.count)]))
+            i += size
+        }
+        flush()
+    }
+
+    private func flush() {
+        guard let p = peripheral, let c = txChar, p.state == .connected else { return }
+        while !writeQueue.isEmpty {
+            if writeType == .withoutResponse, !p.canSendWriteWithoutResponse { return }
+            p.writeValue(writeQueue.removeFirst(), for: c, type: writeType)
+        }
+    }
+}
+
+/// central 用 main queue 建立，回呼一定在主執行緒；用 @preconcurrency 讓方法直接屬於 MainActor。
+extension CpapClient: @preconcurrency CBCentralManagerDelegate {
+    func centralManagerDidUpdateState(_ central: CBCentralManager) {
+        let state = central.state
+        if state != .poweredOn, txChar != nil {
+            txChar = nil
+            writeQueue = []
+        }
+        switch state {
+        case .poweredOn: connectOrScan()
+        case .poweredOff: statusText = "藍牙未開啟"
+        case .unauthorized: statusText = "未允許使用藍牙（請到設定開啟）"
+        case .unsupported: statusText = "此裝置不支援藍牙"
+        default: statusText = "藍牙準備中"
+        }
+    }
+
+    func centralManager(_ central: CBCentralManager, didDiscover peripheral: CBPeripheral,
+                        advertisementData: [String: Any], rssi RSSI: NSNumber) {
+        guard running, peripheral.identifier == targetID else { return }
+        central.stopScan()
+        connect(peripheral)
+    }
+
+    func centralManager(_ central: CBCentralManager, didConnect peripheral: CBPeripheral) {
+        statusText = "已連線，讀取服務中"
+        peripheral.discoverServices([As11Gatt.service])
+    }
+
+    func centralManager(_ central: CBCentralManager, didFailToConnect peripheral: CBPeripheral, error: Error?) {
+        handleDisconnect()
+    }
+
+    func centralManager(_ central: CBCentralManager, didDisconnectPeripheral peripheral: CBPeripheral, error: Error?) {
+        handleDisconnect()
+    }
+}
+
+extension CpapClient: @preconcurrency CBPeripheralDelegate {
+    func peripheral(_ peripheral: CBPeripheral, didDiscoverServices error: Error?) {
+        guard let s = peripheral.services?.first(where: { $0.uuid == As11Gatt.service }) else {
+            statusText = "找不到呼吸器的資料服務（FD56）"
+            return
+        }
+        peripheral.discoverCharacteristics([As11Gatt.tx, As11Gatt.rx], for: s)
+    }
+
+    func peripheral(_ peripheral: CBPeripheral, didDiscoverCharacteristicsFor service: CBService, error: Error?) {
+        var rx: CBCharacteristic?
+        for c in service.characteristics ?? [] {
+            if c.uuid == As11Gatt.tx {
+                txChar = c
+                writeType = c.properties.contains(.writeWithoutResponse) ? .withoutResponse : .withResponse
+            }
+            if c.uuid == As11Gatt.rx { rx = c }
+        }
+        guard txChar != nil, let rx else { statusText = "找不到呼吸器的通訊通道"; return }
+        peripheral.setNotifyValue(true, for: rx)
+    }
+
+    func peripheral(_ peripheral: CBPeripheral, didUpdateNotificationStateFor characteristic: CBCharacteristic,
+                    error: Error?) {
+        guard characteristic.uuid == As11Gatt.rx else { return }
+        if let error {
+            statusText = "無法訂閱呼吸器通知（\(error.localizedDescription)）"
+            return
+        }
+        beginLink()
+    }
+
+    func peripheral(_ peripheral: CBPeripheral, didUpdateValueFor characteristic: CBCharacteristic, error: Error?) {
+        guard characteristic.uuid == As11Gatt.rx, let data = characteristic.value else { return }
+        handle(link.receive([UInt8](data)))
+    }
+
+    func peripheralIsReady(toSendWriteWithoutResponse peripheral: CBPeripheral) {
+        flush()
+    }
+}
+
+/// 設定頁：掃描附近的 ResMed 呼吸器（只看廣播，不連線）。
+@Observable
+@MainActor
+final class CpapScanner: NSObject {
+    struct Found: Identifiable, Equatable {
+        let id: UUID
+        let name: String
+        var rssi: Int
+    }
+
+    private(set) var devices: [Found] = []
+    private(set) var statusText = "準備中"
+    private var central: CBCentralManager?
+
+    func start() {
+        devices = []
+        if central == nil {
+            central = CBCentralManager(delegate: self, queue: nil)
+        } else {
+            scan()
+        }
+    }
+
+    func stop() {
+        central?.stopScan()
+        statusText = "已停止搜尋"
+    }
+
+    private func scan() {
+        guard let central, central.state == .poweredOn else { return }
+        statusText = "搜尋中…"
+        central.scanForPeripherals(withServices: nil, options: [CBCentralManagerScanOptionAllowDuplicatesKey: true])
+    }
+}
+
+extension CpapScanner: @preconcurrency CBCentralManagerDelegate {
+    func centralManagerDidUpdateState(_ central: CBCentralManager) {
+        switch central.state {
+        case .poweredOn: scan()
+        case .poweredOff: statusText = "藍牙未開啟"
+        case .unauthorized: statusText = "未允許使用藍牙（請到設定開啟）"
+        default: statusText = "藍牙準備中"
+        }
+    }
+
+    func centralManager(_ central: CBCentralManager, didDiscover peripheral: CBPeripheral,
+                        advertisementData: [String: Any], rssi RSSI: NSNumber) {
+        let name = advertisementData[CBAdvertisementDataLocalNameKey] as? String ?? peripheral.name ?? ""
+        let services = advertisementData[CBAdvertisementDataServiceUUIDsKey] as? [CBUUID] ?? []
+        guard name.hasPrefix(As11Gatt.namePrefix) || services.contains(As11Gatt.service) else { return }
+        let display = name.isEmpty ? "ResMed（沒有名稱）" : name
+        if let i = devices.firstIndex(where: { $0.id == peripheral.identifier }) {
+            devices[i].rssi = RSSI.intValue
+        } else {
+            devices.append(Found(id: peripheral.identifier, name: display, rssi: RSSI.intValue))
+        }
+    }
+}

@@ -10,6 +10,8 @@ struct AppEnvironment {
     let tickInterval: Duration
     let makeRing: () -> RingSource
     let makePlug: (AlarmSettings) -> PlugSource?
+    let makeCpap: () -> CpapSource
+    let cpapStore: CpapPairingStore
     let alarm: AlarmOutput
     let keepAlive: KeepAliveControl
     let watchdog: WatchdogControl
@@ -37,13 +39,14 @@ struct AppEnvironment {
             let audio = SilentAlarmOutput()
             if let i = arguments.firstIndex(of: "-seedNight") {
                 // UI 測試：清空測試紀錄夾後存一晚假紀錄（2 小時、含血氧下探與呼吸器停止），讓紀錄分頁只有這一晚可點。
-                // `-seedNight plugOnly`：同一晚但沒有戒指讀值。
+                // `-seedNight plugOnly`：同一晚但沒有戒指讀值；`-seedNight cpap`：加上呼吸器藍牙數值。
                 let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
                 try? FileManager.default.removeItem(at: docs.appendingPathComponent("uitest-nights", isDirectory: true))
-                let ring = !(i + 1 < arguments.count && arguments[i + 1] == "plugOnly")
+                let variant = i + 1 < arguments.count ? arguments[i + 1] : ""
+                let ring = variant != "plugOnly"
                 let start = Date().timeIntervalSince1970 - 3 * 3600
                 LogStore(folderName: "uitest-nights")
-                    .save(FakeNight.make(startedAt: start, ring: ring), endedAt: start + 7200, retention: 14)
+                    .save(FakeNight.make(startedAt: start, ring: ring, cpap: variant == "cpap"), endedAt: start + 7200, retention: 14)
             }
             let logStore = LogStore(folderName: "uitest-nights")
             return AppEnvironment(
@@ -52,6 +55,8 @@ struct AppEnvironment {
                 tickInterval: .milliseconds(100),
                 makeRing: { FakeRing(driver: driver) },
                 makePlug: { _ in FakePlug(driver: driver) },
+                makeCpap: { FakeCpap(driver: driver) },
+                cpapStore: CpapPairingStore(),
                 alarm: audio,
                 keepAlive: audio,
                 watchdog: NoopWatchdog(),
@@ -66,6 +71,7 @@ struct AppEnvironment {
         }
         let player = AlarmPlayer()
         let credentials = CredentialStore()
+        let cpapStore = CpapPairingStore()
         return AppEnvironment(
             isUITest: false,
             clock: SystemClock(),
@@ -75,10 +81,12 @@ struct AppEnvironment {
                 guard let c = credentials.load(), c.isComplete else { return nil }
                 return TapoClient(host: c.host, email: c.email, password: c.password, pollSeconds: settings.plugPollSeconds)
             },
+            makeCpap: { CpapClient(store: cpapStore) },
+            cpapStore: cpapStore,
             alarm: player,
             keepAlive: player,
             watchdog: Watchdog(),
-            checks: DeviceChecks(audio: player, credentials: credentials),
+            checks: DeviceChecks(audio: player, credentials: credentials, cpapStore: cpapStore),
             settingsStore: SettingsStore(defaults: defaults),
             logStore: LogStore(folderName: "nights"),
             credentials: credentials,

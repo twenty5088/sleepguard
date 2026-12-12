@@ -130,6 +130,43 @@ final class CredentialStore {
     }
 }
 
+/// 呼吸器藍牙配對：clientId 與配對金鑰存 Keychain（只在這支手機、不進紀錄、不上傳）；
+/// 選定的機器（藍牙識別碼與名稱）存 UserDefaults。
+@MainActor
+final class CpapPairingStore {
+    private let keychain = KeychainItems(service: "sleepguard.cpap")
+    private let idKey = "cpapPeripheralID"
+    private let nameKey = "cpapPeripheralName"
+
+    var deviceID: UUID? { UserDefaults.standard.string(forKey: idKey).flatMap(UUID.init(uuidString:)) }
+    var deviceName: String? { UserDefaults.standard.string(forKey: nameKey) }
+    var isPaired: Bool { load() != nil && deviceID != nil }
+
+    func setDevice(id: UUID, name: String) {
+        UserDefaults.standard.set(id.uuidString, forKey: idKey)
+        UserDefaults.standard.set(name, forKey: nameKey)
+    }
+
+    func load() -> As11Credentials? {
+        guard let id = keychain.read("clientId"), !id.isEmpty,
+              let hex = keychain.read("key"), let key = As11Hex.decode(hex), key.count == 32 else { return nil }
+        return As11Credentials(clientId: id, key: key)
+    }
+
+    func save(_ c: As11Credentials) {
+        keychain.write("clientId", c.clientId)
+        keychain.write("key", As11Hex.encode(c.key))
+    }
+
+    /// 只刪手機上的配對資料，不對機器送任何指令。
+    func forget() {
+        keychain.delete("clientId")
+        keychain.delete("key")
+        UserDefaults.standard.removeObject(forKey: idKey)
+        UserDefaults.standard.removeObject(forKey: nameKey)
+    }
+}
+
 /// 一組 Keychain 項目（同一個 service，只存在這支手機、不同步到 iCloud）。
 struct KeychainItems {
     let service: String

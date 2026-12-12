@@ -22,6 +22,7 @@ final class FakeDriver {
     private var users = 0
     weak var ring: FakeRing?
     weak var plug: FakePlug?
+    weak var cpap: FakeCpap?
 
     init(steps: [FakeStep], clock: AppClock) {
         self.steps = steps
@@ -57,6 +58,7 @@ final class FakeDriver {
             case .ring(let r): ring?.deliver(r)
             case .ringLost: ring?.lost()
             case .watts(let w): plug?.deliver(w)
+            case .cpap(let c): cpap?.deliver(c)
             }
             index += 1
         }
@@ -102,6 +104,22 @@ final class FakePlug: PlugSource {
     func deliver(_ w: Double?) {
         lastError = w == nil ? "模擬讀不到" : nil
         onWatts?(w)
+    }
+}
+
+@MainActor
+final class FakeCpap: CpapSource {
+    var onSample: ((CpapSample) -> Void)?
+    var statusText = "搜尋呼吸器中"
+    private let driver: FakeDriver
+
+    init(driver: FakeDriver) { self.driver = driver }
+
+    func start() { driver.cpap = self; driver.attach() }
+    func stop() { driver.detach() }
+    func deliver(_ s: CpapSample) {
+        statusText = "已連線：\(s.displayText)"
+        onSample?(s)
     }
 }
 

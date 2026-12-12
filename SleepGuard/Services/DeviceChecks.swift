@@ -8,10 +8,12 @@ import UIKit
 final class DeviceChecks: DeviceChecking {
     private let audio: AlarmPlayer
     private let credentials: CredentialStore
+    private let cpapStore: CpapPairingStore
 
-    init(audio: AlarmPlayer, credentials: CredentialStore) {
+    init(audio: AlarmPlayer, credentials: CredentialStore, cpapStore: CpapPairingStore) {
         self.audio = audio
         self.credentials = credentials
+        self.cpapStore = cpapStore
         UIDevice.current.isBatteryMonitoringEnabled = true
     }
 
@@ -31,6 +33,12 @@ final class DeviceChecks: DeviceChecking {
             let ok = credentials.load()?.isComplete == true
             items.append(PreflightItem(id: "plugconfig", title: "插座連線已設定",
                                        detail: ok ? "IP 與 Tapo 帳密已填" : "尚未填 IP 或帳密：插座無法監控，會出現「插座連不上」警報", ok: ok))
+        }
+        if settings.cpapEnabled {
+            let ok = cpapStore.isPaired
+            items.append(PreflightItem(id: "cpappair", title: "呼吸器藍牙已配對",
+                                       detail: ok ? "\(cpapStore.deviceName ?? "ResMed")（myAir App 要保持解除配對）"
+                                                  : "尚未配對：呼吸器無法監控，會出現「呼吸器藍牙斷線」警報", ok: ok))
         }
         if let days = Self.daysUntilProfileExpiry() {
             items.append(PreflightItem(id: "profile", title: "App 簽章有效",

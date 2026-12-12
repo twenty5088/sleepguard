@@ -77,6 +77,28 @@ final class SleepGuardUITests: XCTestCase {
     }
 
     @MainActor
+    func testCpapLeakAlarm() {
+        let app = launch("cpapLeak", extra: ["-cpap"])
+        startMonitoring(app)
+        waitLabel(el(app, "cpapStatus"), contains: "送氣中")
+        XCTAssertTrue(el(app, "alarmOverlay").waitForExistence(timeout: 60))
+        waitLabel(el(app, "alarmTitle"), contains: "面罩大量漏氣")
+    }
+
+    @MainActor
+    func testCpapNightShowsSummary() {
+        let app = launch("normal", extra: ["-seedNight", "cpap"])
+        app.tabBars.buttons["紀錄"].tap()
+        let row = app.buttons["nightRow"].firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 20))
+        row.tap()
+        let summary = el(app, "cpapSummary")
+        XCTAssertTrue(summary.waitForExistence(timeout: 20))
+        waitLabel(summary, contains: "面罩漏氣警報 1 次")
+        XCTAssertTrue(el(app, "cpapCharts").waitForExistence(timeout: 10))
+    }
+
+    @MainActor
     func testSettingsPersist() {
         var app = launch("normal")
         app.tabBars.buttons["設定"].tap()

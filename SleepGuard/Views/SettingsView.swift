@@ -15,6 +15,10 @@ struct SettingsView: View {
                     Toggle("呼吸器插座（Tapo P110M）", isOn: $model.settings.plugEnabled)
                     NavigationLink("插座連線設定") { PlugSetupView(model: model) }
                     NavigationLink("插座耗電校準") { CalibrationView(model: model) }
+                    Toggle("呼吸器藍牙（AirCurve 11）", isOn: $model.settings.cpapEnabled)
+                        .accessibilityIdentifier("cpapToggle")
+                    NavigationLink("呼吸器藍牙配對") { CpapSetupView(model: model) }
+                        .accessibilityIdentifier("cpapSetupLink")
                     NavigationLink("上傳到 Google Drive") { UploadSettingsView(model: model) }
                         .accessibilityIdentifier("uploadSettingsLink")
                 } header: { Text("裝置") }
@@ -48,6 +52,18 @@ struct SettingsView: View {
                     Stepper("每 \(Int(model.settings.plugPollSeconds)) 秒讀一次", value: $model.settings.plugPollSeconds, in: 2...10)
                 } header: { Text("呼吸器（插座耗電）") } footer: {
                     Text("預設值依 2026-12 實測（待機約 3 W、送氣 18–70 W）。換了加濕器設定時，可用「插座耗電校準」重新量。")
+                }
+
+                Section {
+                    Stepper("大量漏氣：≥ \(Int((model.settings.cpapLeakHigh * 60).rounded())) L/min",
+                            value: $model.settings.cpapLeakHigh, in: 0.3...2.0, step: 0.1)
+                    Stepper("漏氣持續 \(Int(model.settings.cpapLeakSeconds)) 秒", value: $model.settings.cpapLeakSeconds, in: 5...120, step: 5)
+                    Stepper("停止送氣：面罩壓 < \(fmt(model.settings.cpapStopPressure)) cmH2O",
+                            value: $model.settings.cpapStopPressure, in: 1...4, step: 0.5)
+                    Stepper("停止持續 \(Int(model.settings.cpapStopSeconds)) 秒", value: $model.settings.cpapStopSeconds, in: 5...120, step: 5)
+                    Stepper("斷線 \(Int(model.settings.cpapLostSeconds)) 秒才警報", value: $model.settings.cpapLostSeconds, in: 20...300, step: 10)
+                } header: { Text("呼吸器（藍牙數值）") } footer: {
+                    Text("面罩拔掉時，機器會先大量漏氣、接著停機（SmartStop）；兩種都會發出緊急警報。預設值是推估，請在真機上看實際漏氣量後再調。")
                 }
 
                 Section {
