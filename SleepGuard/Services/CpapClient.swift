@@ -4,6 +4,7 @@ import Observation
 import SleepGuardCore
 
 /// ResMed Air11（AirCurve 11）藍牙服務與特徵值。
+@MainActor
 enum As11Gatt {
     static let service = CBUUID(string: "FD56")
     static let tx = CBUUID(string: "A6220002-35F1-4B20-AFAE-CB089D2044AA")   // 手機 → 機器
