@@ -1,10 +1,10 @@
 # SleepGuard 進度斷點
 
 - status: DONE
-- last_active: 2026-12-11T22:12:00+08:00
-- current: v42：一按開始就建檔、每 5 分鐘存檔後上傳、App 被意外關掉後重開會提示並在紀錄尾端標記 interrupted。ios #42 Core 125/125、UI 9/9、警告 0；安裝檔 dist/SleepGuard-v42.ipa。待 Kevin 部署 Apps Script 與實機驗證。
-- plan: docs/superpowers/plans/2026-12-11-night-upload.md
-- spec: docs/superpowers/specs/2026-12-11-night-upload-design.md
+- last_active: 2026-12-12T17:35:00+08:00
+- current: 呼吸器藍牙（AirCurve 11）完成：ios #48 core 179／ui 11／0 警告，dist/SleepGuard-v48.ipa。真機配對與數值單位校正待 Kevin。
+- plan: docs/superpowers/plans/2026-12-12-cpap-ble.md
+- spec: docs/superpowers/specs/2026-12-12-cpap-ble-design.md
 
 ## 完成紀錄
 - Task 1: complete（smoke 1）
@@ -27,7 +27,22 @@
   - 最終結果：ios run #7 通過；Core 80/80、UI 4/4、0 警告；ipa 為 dist/SleepGuard-v7.ipa。
 
 ## 夜間紀錄圖表（2026-12-10）
-- spec: docs/superpowers/specs/2026-12-10-night-chart-design.md；plan: docs/superpowers/plans/2026-12-10-night-chart.md
+- spec: docs/superpowers/specs/2026-12-12-cpap-ble-design.md
 - Task 1–3 complete（Core 94→104、UI 5→6）；Opus 審查 0 Critical／4 Important／7 Minor，4 項 Important 皆先寫失敗測試再修（色帶對齊為結構性修正，無像素測試）。
 - 最終：ios run #26 通過；Core 108/108、UI 7/7、0 警告；ipa 為 dist/SleepGuard-v26.ipa（檔名＝CI run 編號）。
 - 延後的小問題：標題「警報 N 次」含電量提醒、時間格式器重建、拖曳時整張圖重繪、背景解析不隨離頁取消、解析可再省記憶體、缺 +05:30 時區與檔案遺失的測試。
+
+## 呼吸器藍牙即時讀取（2026-12-12）
+- Kevin 指示「趁 token 重置前盡量完成大部分 App 程式，藍牙連線等重置後再測」：設計文件與計畫照寫，但未等核准就動工（依 Kevin 指示）。
+- Core：BigUInt／Montgomery、SRP-6a、FIG 封包、AES-CBC、白名單 RPC、StreamData 解析、CpapDetector、3 種新警報、CSV 加 5 欄、圖表漏氣／呼吸頻率、每晚摘要、As11Link 握手（含模擬呼吸器測試）。Core 125→173 全綠、0 警告。
+  - Ruling: 測試分兩批紅燈（協定＋判斷一批、握手一批），不逐 task 紅燈，以節省 CI 次數。
+  - Ruling: 配對碼是送出 StartKeyExchange 後才顯示在機器螢幕，As11Link 加 awaitingPasskey 階段與 submitPasskey()。
+  - Ruling: 數值單位（漏氣 L/s、潮氣量 L）未經真機確認，暫依 SD 卡 EDF；門檻可在設定調整。
+- App：CpapClient（CoreBluetooth、切段寫入、握手逾時重連、配對失效不重連）、CpapScanner、CpapSetupView、CpapPairingStore（Keychain sleepguard.cpap）、監控頁「呼吸器藍牙」列、設定門檻、紀錄頁摘要與圖表、UI 測試 cpapLeak／seedNight cpap。
+- 最終審查（Opus 子代理，唯讀）：1 Critical＋5 Important 全數修正（d0739b4）：送氣中完全沒資料 2×停止秒數算停止治療（緊急）；漏氣恢復需低於門檻 8 成 10 秒；資料中斷 >10 秒計時重來；配對要等 StartStream 加密回應解開才儲存；連線失敗指數退避、藍牙綁定被移除改要求重新配對；驗證錯誤連續 3 次才封鎖；極端數值當無值。
+  - Ruling: 審查修正的測試與實作同一次提交，沒有先看紅燈——當時 iOS CI 佔用中、為省一次 CI；成本：測試若本來就會通過無法察覺（各測試都斷言修正前不會出現的新行為，風險低）。
+  - Ruling: 配對模式加上 40 秒卡住檢查（等配對碼時除外）、斷線即回報失敗，而非沿用 monitor 專屬。
+  - Final: minor (deferred): 每筆樣本的 ageSeconds 未使用（同批都以收到時間記錄）。
+  - Final: minor (deferred): 背景掃描用 withServices:nil，retrievePeripherals 找不到時鎖屏下掃不到；待真機確認機器是否廣播 FD56。
+  - Final: Ruling(審查無法判斷): SRP 細節、StreamData 格式、單位、HeartBeat 是否需回覆——都只能真機驗證，已列入 Kevin 測試步驟。
+- iOS CI 第一次失敗：CBUUID 靜態常數在 Swift 6 不是 Sendable → As11Gatt 加 @MainActor（a 修正）。ios #48 綠：core 179、ui 11、0 警告。
