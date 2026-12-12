@@ -53,6 +53,10 @@ final class AppModel {
     init(env: AppEnvironment) {
         self.env = env
         uploadConfig = env.uploadStore.load()
+        // `-uploadReady`：UI 測試直接填好上傳設定（假上傳器，金鑰 test-key 會成功）。
+        if env.isUITest, ProcessInfo.processInfo.arguments.contains("-uploadReady") {
+            uploadConfig = UploadConfig(enabled: true, url: "https://example.invalid/exec", key: "test-key")
+        }
         uploadStatus = env.uploadStore.status
         var s = env.settingsStore.load()
         if env.isUITest {

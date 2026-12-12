@@ -69,6 +69,10 @@ struct AppEnvironment {
                     machines.upsert(id: "00000000-0000-0000-0000-000000000002", bleName: "ResMed 222222")
                     machines.rename("00000000-0000-0000-0000-000000000002", to: "Kevin")
                 }
+                // `-cpapNoUpload`：負責警報的那台（兒子）關掉上傳。
+                if arguments.contains("-cpapNoUpload") {
+                    machines.setUpload("00000000-0000-0000-0000-000000000001", on: false)
+                }
                 // `-cpapNoAlarm`：每台都只記錄（呼吸器藍牙不應響任何警報）。
                 if arguments.contains("-cpapNoAlarm") {
                     machines.setAlarms("00000000-0000-0000-0000-000000000001", on: false)

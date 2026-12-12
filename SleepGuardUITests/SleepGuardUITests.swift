@@ -114,9 +114,11 @@ final class SleepGuardUITests: XCTestCase {
     func testNightSwitchesPerson() {
         let app = launch("normal", extra: ["-seedNight", "cpapMulti", "-cpap"])
         app.tabBars.buttons["紀錄"].tap()
-        XCTAssertTrue(app.staticTexts["另有：Kevin"].waitForExistence(timeout: 20))
+        let row = app.buttons["nightRow"].firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 20))
+        waitLabel(row, contains: "另有：Kevin")
         XCTAssertEqual(app.buttons.matching(identifier: "nightRow").count, 1, "附檔不能變成另一晚")
-        app.buttons["nightRow"].firstMatch.tap()
+        row.tap()
         XCTAssertTrue(el(app, "cpapSummary").waitForExistence(timeout: 20))
         let kevin = app.buttons["Kevin"]
         XCTAssertTrue(kevin.waitForExistence(timeout: 10))
@@ -271,6 +273,33 @@ final class SleepGuardUITests: XCTestCase {
         openUploadSettings(app)
         waitLabel(el(app, "uploadStatus"), contains: "上次上傳")
         waitLabel(el(app, "uploadStatus"), contains: "成功")
+    }
+
+    /// 對照組：負責警報的那台開著上傳，停止監控就會上傳當晚紀錄。
+    @MainActor
+    func testAlarmMachineUploadOnUploadsNight() {
+        let app = launch("cpapLeak", extra: ["-cpap", "-uploadReady"])
+        startMonitoring(app)
+        app.buttons["stopButton"].tap()
+        XCTAssertTrue(app.buttons["startButton"].waitForExistence(timeout: 10))
+        openUploadSettings(app)
+        waitLabel(el(app, "uploadStatus"), contains: "成功")
+    }
+
+    /// 負責警報的那台關掉上傳：當晚主紀錄（含它的呼吸器數值）不能上雲（審查 I1）。
+    @MainActor
+    func testAlarmMachineUploadOffKeepsNightLocal() {
+        let app = launch("cpapLeak", extra: ["-cpap", "-uploadReady", "-cpapNoUpload"])
+        startMonitoring(app)
+        app.buttons["stopButton"].tap()
+        XCTAssertTrue(app.buttons["startButton"].waitForExistence(timeout: 10))
+        openUploadSettings(app)
+        let status = el(app, "uploadStatus")
+        XCTAssertTrue(status.waitForExistence(timeout: 10))
+        // 上傳是非同步的：等 10 秒讓它有機會發生，之後狀態仍須是「尚未上傳」。
+        XCTAssertFalse(XCTWaiter().wait(for: [XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "label CONTAINS %@", "上次上傳"), object: status)], timeout: 10) == .completed)
+        waitLabel(status, contains: "尚未上傳")
     }
 
     /// 監控中 App 被關掉：重開後提示「意外中斷」。一按開始就已建檔，所以不到第一個 5 分鐘被關掉也有紀錄可指。
