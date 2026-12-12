@@ -1,21 +1,38 @@
 import Foundation
 
-/// 上傳到 Google Drive（Apps Script 網頁應用程式）的設定。網址與金鑰由 App 存 Keychain。
+/// 紀錄存到哪裡：使用者選的 Google Drive 資料夾（預設），或 Apps Script 網頁應用程式（進階）。
+public enum UploadMethod: String, Codable, CaseIterable, Sendable {
+    case folder, appsScript
+}
+
+/// 上傳到 Google Drive 的設定。Apps Script 的網址與金鑰由 App 存 Keychain；資料夾存安全書籤。
 public struct UploadConfig: Equatable, Sendable {
     public var enabled: Bool
+    public var method: UploadMethod
     public var url: String
     public var key: String
+    /// 已選的資料夾名稱（給畫面看）；空字串＝還沒選。
+    public var folderName: String
 
-    public init(enabled: Bool = false, url: String = "", key: String = "") {
+    public init(enabled: Bool = false, method: UploadMethod = .folder, url: String = "", key: String = "",
+                folderName: String = "") {
         self.enabled = enabled
+        self.method = method
         self.url = url
         self.key = key
+        self.folderName = folderName
     }
 
     public var trimmedURL: String { url.trimmingCharacters(in: .whitespacesAndNewlines) }
     public var trimmedKey: String { key.trimmingCharacters(in: .whitespacesAndNewlines) }
-    /// 開關打開、網址是 https、金鑰不是空的才會上傳（健康資料不走明文 http）。
-    public var isReady: Bool { enabled && trimmedURL.hasPrefix("https://") && !trimmedKey.isEmpty }
+    /// 開關打開，而且：資料夾方式已選資料夾；Apps Script 方式網址是 https、金鑰不是空的（健康資料不走明文 http）。
+    public var isReady: Bool {
+        guard enabled else { return false }
+        switch method {
+        case .folder: return !folderName.isEmpty
+        case .appsScript: return trimmedURL.hasPrefix("https://") && !trimmedKey.isEmpty
+        }
+    }
 }
 
 public enum UploadReply: Equatable, Sendable {

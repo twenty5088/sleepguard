@@ -47,13 +47,22 @@ public struct NightLog: Sendable {
         rows.append(Row(time: t, reading: nil, watts: nil, event: nil, cpap: cpap))
     }
 
-    public mutating func append(event e: AlarmEvent, at t: Double) {
-        events.append((t, e))
+    /// `muted`：只記錄的來源（不響）——只寫一列 `silent:` / `silent-recovered:`，不算進 `events`（警報次數）；重複提醒不寫。
+    public mutating func append(event e: AlarmEvent, at t: Double, muted: Bool = false) {
         let text: String
-        switch e {
-        case .raised(let k, let d): text = "raised:\(k.rawValue)" + (d.isEmpty ? "" : " \(d)")
-        case .repeated(let k): text = "repeated:\(k.rawValue)"
-        case .recovered(let k): text = "recovered:\(k.rawValue)"
+        if muted {
+            switch e {
+            case .raised(let k, let d): text = "silent:\(k.rawValue)" + (d.isEmpty ? "" : " \(d)")
+            case .repeated: return
+            case .recovered(let k): text = "silent-recovered:\(k.rawValue)"
+            }
+        } else {
+            events.append((t, e))
+            switch e {
+            case .raised(let k, let d): text = "raised:\(k.rawValue)" + (d.isEmpty ? "" : " \(d)")
+            case .repeated(let k): text = "repeated:\(k.rawValue)"
+            case .recovered(let k): text = "recovered:\(k.rawValue)"
+            }
         }
         rows.append(Row(time: t, reading: nil, watts: nil, event: text))
     }

@@ -43,6 +43,9 @@ public struct AlarmSettings: Codable, Equatable, Sendable {
     public var repeatWarningSeconds: Double = 300
     public var urgentSound = AlarmSound.classic
     public var warningSound = AlarmSound.classic
+    /// 血氧戒指／插座各自的警報設定（舊版沒有時，聲音沿用上面兩個）。
+    public var ringAlarm = SourceAlarm()
+    public var plugAlarm = SourceAlarm()
 
     public var phoneBatteryLow = 0.30
     public var ringBatteryLow = 15
@@ -58,7 +61,7 @@ public struct AlarmSettings: Codable, Equatable, Sendable {
         case plugLostSeconds, therapyNotStartedSeconds, runWatts, runSeconds, stopWatts, stopSeconds, plugPollSeconds
         case cpapEnabled, cpapRunPressure, cpapRunSeconds, cpapStopPressure, cpapStopSeconds, cpapLeakHigh, cpapLeakSeconds
         case cpapLostSeconds
-        case repeatUrgentSeconds, repeatWarningSeconds, urgentSound, warningSound
+        case repeatUrgentSeconds, repeatWarningSeconds, urgentSound, warningSound, ringAlarm, plugAlarm
         case phoneBatteryLow, ringBatteryLow, logRetentionNights
     }
 
@@ -105,6 +108,9 @@ public struct AlarmSettings: Codable, Equatable, Sendable {
         // 不認得的聲音名稱（例如之後版本移除的）不讓整份設定讀取失敗。
         urgentSound = (try? c.decodeIfPresent(AlarmSound.self, forKey: .urgentSound)) ?? d.urgentSound
         warningSound = (try? c.decodeIfPresent(AlarmSound.self, forKey: .warningSound)) ?? d.warningSound
+        let legacy = SourceAlarm(alarms: true, urgentSound: urgentSound, warningSound: warningSound)
+        ringAlarm = (try? c.decodeIfPresent(SourceAlarm.self, forKey: .ringAlarm)) ?? legacy
+        plugAlarm = (try? c.decodeIfPresent(SourceAlarm.self, forKey: .plugAlarm)) ?? legacy
         phoneBatteryLow = try v(.phoneBatteryLow, d.phoneBatteryLow)
         ringBatteryLow = try v(.ringBatteryLow, d.ringBatteryLow)
         logRetentionNights = try v(.logRetentionNights, d.logRetentionNights)
@@ -119,4 +125,36 @@ public struct AlarmSettings: Codable, Equatable, Sendable {
 public extension AlarmSettings {
     /// 緊急用 urgentSound，其他（注意、提醒）用 warningSound。
     func sound(for level: AlarmLevel) -> AlarmSound { level == .urgent ? urgentSound : warningSound }
+}
+
+public extension AlarmSettings {
+    /// 主監控（血氧戒指＋插座）用的設定：呼吸器改由每台各自的監控負責。
+    var mainSession: AlarmSettings {
+        var s = self
+        s.cpapEnabled = false
+        return s
+    }
+
+    /// 單台呼吸器監控用的設定：只看呼吸器。
+    var cpapSession: AlarmSettings {
+        var s = self
+        s.ringEnabled = false
+        s.plugEnabled = false
+        s.cpapEnabled = true
+        return s
+    }
+
+    /// 主監控裡不響的警報：關掉警報的來源，以及沒有任何來源開警報時的手機電量提醒。
+    func mainMuted(anyAlarmOn: Bool) -> Set<AlarmKind> {
+        var m: Set<AlarmKind> = []
+        if !ringAlarm.alarms { m.formUnion(AlarmKind.ringKinds) }
+        if !plugAlarm.alarms { m.formUnion(AlarmKind.plugKinds) }
+        if !anyAlarmOn { m.insert(.phoneBattery) }
+        return m
+    }
+
+    /// 今晚有沒有任何來源會響警報。
+    func anyAlarmOn(machines: CpapMachines) -> Bool {
+        (ringEnabled && ringAlarm.alarms) || (plugEnabled && plugAlarm.alarms) || machines.list.contains { $0.alarms }
+    }
 }

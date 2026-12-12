@@ -13,6 +13,8 @@ public struct MonitorSnapshot: Equatable, Sendable {
     /// 依 AlarmKind.allCases 順序（越前面越嚴重）。
     public var ringing: [AlarmKind] = []
     public var active: [AlarmKind] = []
+    /// 正在響的警報從何時開始響（這一輪；確認後重響會更新）。只記錄的來源不會出現。
+    public var ringingSince: [AlarmKind: Double] = [:]
 
     public init() {}
 }
@@ -25,16 +27,23 @@ public enum MonitorAction: Equatable, Sendable {
 }
 
 /// 整晚監控的大腦：App 把戒指、插座、手機電量與每秒 tick 餵進來，拿回畫面狀態與要執行的動作。
+/// 每個來源可以各開一個（主監控＝戒指＋插座；每台呼吸器一個）。
 public struct MonitorSession: Sendable {
     public private(set) var settings: AlarmSettings
+    /// 只記錄、不響的警報種類：照常判斷與寫紀錄，不通知、不出聲、不進 `snapshot.ringing`。
+    public private(set) var muted: Set<AlarmKind>
+    /// 通知標題前綴（例如「Kevin」→「Kevin：面罩大量漏氣」）；nil＝不加。
+    public let label: String?
     private var engine: AlarmEngine
     private var detector: TherapyDetector
     private var cpapDetector: CpapDetector
     public private(set) var snapshot = MonitorSnapshot()
     public private(set) var log = NightLog(startedAt: 0)
 
-    public init(settings: AlarmSettings) {
+    public init(settings: AlarmSettings, muted: Set<AlarmKind> = [], label: String? = nil) {
         self.settings = settings
+        self.muted = muted
+        self.label = label
         engine = AlarmEngine(settings: settings, startedAt: 0)
         detector = TherapyDetector(settings: settings)
         cpapDetector = CpapDetector(settings: settings, startedAt: 0)
@@ -43,6 +52,11 @@ public struct MonitorSession: Sendable {
     /// 只能在沒監控時換設定；下次 start 生效。
     public mutating func update(settings: AlarmSettings) {
         self.settings = settings
+    }
+
+    public mutating func update(settings: AlarmSettings, muted: Set<AlarmKind>) {
+        self.settings = settings
+        self.muted = muted
     }
 
     public mutating func start(at t: Double, tzOffsetSeconds: Int = 28800) {
@@ -60,6 +74,7 @@ public struct MonitorSession: Sendable {
         snapshot.isMonitoring = false
         snapshot.ringing = []
         snapshot.active = []
+        snapshot.ringingSince = [:]
         return [.stopAlarmSound]
     }
 
@@ -129,7 +144,7 @@ public struct MonitorSession: Sendable {
     }
 
     public mutating func acknowledgeAll(at t: Double) -> [MonitorAction] {
-        guard snapshot.isMonitoring, !engine.ringing.isEmpty else { return [] }
+        guard snapshot.isMonitoring, !snapshot.ringing.isEmpty else { return [] }
         for k in engine.ringing { engine.acknowledge(k, at: t) }
         refresh()
         log.append(note: "acknowledged", at: t)
@@ -143,16 +158,22 @@ public struct MonitorSession: Sendable {
         var out: [MonitorAction] = []
         var newRing = false
         for e in events {
-            log.append(event: e, at: t)
+            let kind: AlarmKind
+            switch e {
+            case .raised(let k, _), .repeated(let k), .recovered(let k): kind = k
+            }
+            log.append(event: e, at: t, muted: muted.contains(kind))
+            if muted.contains(kind) { continue }
             switch e {
             case .raised(let k, let detail):
-                out.append(.notify(title: k.title, body: detail))
-                if k.level != .reminder { newRing = true }
+                out.append(.notify(title: title(k), body: detail))
+                if k.level != .reminder { newRing = true; snapshot.ringingSince[k] = t }
             case .repeated(let k):
-                out.append(.notify(title: k.title, body: "仍未恢復，請確認"))
+                out.append(.notify(title: title(k), body: "仍未恢復，請確認"))
                 newRing = true
+                snapshot.ringingSince[k] = t
             case .recovered(let k):
-                out.append(.notify(title: "已恢復：\(k.title)", body: ""))
+                out.append(.notify(title: "已恢復：\(title(k))", body: ""))
                 if k.level != .reminder { out.append(.playRecoveredChime) }
             }
         }
@@ -168,7 +189,12 @@ public struct MonitorSession: Sendable {
     private mutating func refresh() {
         let ringing = engine.ringing
         let active = engine.active
-        snapshot.ringing = AlarmKind.allCases.filter { ringing.contains($0) }
+        snapshot.ringing = AlarmKind.allCases.filter { ringing.contains($0) && !muted.contains($0) }
         snapshot.active = AlarmKind.allCases.filter { active.contains($0) }
+        snapshot.ringingSince = snapshot.ringingSince.filter { snapshot.ringing.contains($0.key) }
+    }
+
+    private func title(_ k: AlarmKind) -> String {
+        label.map { "\($0)：\(k.title)" } ?? k.title
     }
 }

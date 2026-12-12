@@ -28,9 +28,12 @@ public struct NightChart: Equatable, Sendable {
     public struct AlarmMark: Equatable, Sendable {
         public let time: Double
         public let kind: AlarmKind
-        public init(time: Double, kind: AlarmKind) {
+        /// 只記錄的來源（當時沒響）。
+        public let silent: Bool
+        public init(time: Double, kind: AlarmKind, silent: Bool = false) {
             self.time = time
             self.kind = kind
+            self.silent = silent
         }
     }
 
@@ -110,10 +113,12 @@ public struct NightChart: Equatable, Sendable {
                 cpap.append(CpapRow(t: t, pressure: Double(f[7]), leak: Double(f[8]), rr: Double(f[9]),
                                     tv: Double(f[10]), mv: Double(f[11])))
             }
-            if f[6].hasPrefix("raised:"),
-               let kind = AlarmKind(rawValue: String(f[6].dropFirst(7).prefix { $0 != " " })),
-               kind.level != .reminder {
-                alarms.append(AlarmMark(time: t, kind: kind))
+            // raised:＝有響；silent:＝只記錄的來源（沒響，圖上用灰色）。
+            for (prefix, silent) in [("raised:", false), ("silent:", true)] where f[6].hasPrefix(prefix) {
+                if let kind = AlarmKind(rawValue: String(f[6].dropFirst(prefix.count).prefix { $0 != " " })),
+                   kind.level != .reminder {
+                    alarms.append(AlarmMark(time: t, kind: kind, silent: silent))
+                }
             }
         }
         guard let start = times.min(), let end = times.max() else {

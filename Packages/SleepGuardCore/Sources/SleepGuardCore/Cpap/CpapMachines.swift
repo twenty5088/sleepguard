@@ -8,10 +8,13 @@ public struct CpapMachine: Codable, Equatable, Identifiable, Sendable {
     public var name: String
     /// 機器廣播的藍牙名稱（例如「ResMed 791518」）。
     public var bleName: String
-    /// 這台的狀況要不要響警報（最多一台）。
+    /// 這台的狀況要不要響警報（可以多台）。
     public var alarms: Bool
     /// 這台的夜間紀錄要不要上傳到 Google Drive。
     public var upload: Bool
+    /// 這台的警報聲；nil＝沿用設定頁的預設聲音。
+    public var urgentSound: AlarmSound?
+    public var warningSound: AlarmSound?
 
     public init(id: String, name: String, bleName: String, alarms: Bool = false, upload: Bool = false) {
         self.id = id
@@ -21,6 +24,15 @@ public struct CpapMachine: Codable, Equatable, Identifiable, Sendable {
         self.upload = upload
     }
 
+    /// 這台實際的警報設定（沒選聲音的用 `defaults` 的緊急／注意聲音）。
+    public func alarm(defaults: AlarmSettings) -> SourceAlarm {
+        SourceAlarm(alarms: alarms, urgentSound: urgentSound ?? defaults.urgentSound,
+                    warningSound: warningSound ?? defaults.warningSound)
+    }
+
+    /// 只記錄的機器：它的呼吸器警報都不響。
+    public var mutedKinds: Set<AlarmKind> { alarms ? [] : AlarmKind.cpapKinds }
+
     /// 檔名用的短代號（只有 0-9 a-z，1…12 字）：藍牙名稱裡的數字；沒有數字就用識別碼前 8 碼。
     public var tag: String {
         let digits = String(bleName.filter { $0.isASCII && $0.isNumber })
@@ -29,7 +41,7 @@ public struct CpapMachine: Codable, Equatable, Identifiable, Sendable {
         return alnum.isEmpty ? "cpap" : String(alnum.prefix(8))
     }
 
-    private enum CodingKeys: String, CodingKey { case id, name, bleName, alarms, upload }
+    private enum CodingKeys: String, CodingKey { case id, name, bleName, alarms, upload, urgentSound, warningSound }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -38,10 +50,12 @@ public struct CpapMachine: Codable, Equatable, Identifiable, Sendable {
         name = try c.decodeIfPresent(String.self, forKey: .name) ?? bleName
         alarms = try c.decodeIfPresent(Bool.self, forKey: .alarms) ?? false
         upload = try c.decodeIfPresent(Bool.self, forKey: .upload) ?? false
+        urgentSound = try? c.decodeIfPresent(AlarmSound.self, forKey: .urgentSound)
+        warningSound = try? c.decodeIfPresent(AlarmSound.self, forKey: .warningSound)
     }
 }
 
-/// 呼吸器清單：新增、改名、警報與上傳勾選（警報最多一台）。
+/// 呼吸器清單：新增、改名、警報、聲音與上傳勾選。
 public struct CpapMachines: Codable, Equatable, Sendable {
     public static let maxCount = 3
     public private(set) var list: [CpapMachine]
@@ -62,11 +76,15 @@ public struct CpapMachines: Codable, Equatable, Sendable {
         return true
     }
 
-    /// 打開某台的警報時，其他台自動關掉。
+    /// 各台獨立：打開某台的警報不影響其他台。
     public mutating func setAlarms(_ id: String, on: Bool) {
-        for i in list.indices {
-            if list[i].id == id { list[i].alarms = on } else if on { list[i].alarms = false }
-        }
+        if let i = list.firstIndex(where: { $0.id == id }) { list[i].alarms = on }
+    }
+
+    public mutating func setSounds(_ id: String, urgent: AlarmSound, warning: AlarmSound) {
+        guard let i = list.firstIndex(where: { $0.id == id }) else { return }
+        list[i].urgentSound = urgent
+        list[i].warningSound = warning
     }
 
     public mutating func setUpload(_ id: String, on: Bool) {
@@ -86,16 +104,7 @@ public struct CpapMachines: Codable, Equatable, Sendable {
 
     public func machine(_ id: String) -> CpapMachine? { list.first { $0.id == id } }
 
-    public var alarmMachine: CpapMachine? { list.first { $0.alarms } }
-
-    public var recordOnly: [CpapMachine] { list.filter { !$0.alarms } }
-
-    /// 監控用的實際設定：沒有勾選警報的呼吸器時，呼吸器藍牙相關警報一律關閉。
-    public func effective(_ settings: AlarmSettings) -> AlarmSettings {
-        var s = settings
-        s.cpapEnabled = settings.cpapEnabled && alarmMachine != nil
-        return s
-    }
+    public var alarmMachines: [CpapMachine] { list.filter(\.alarms) }
 }
 
 /// 夜間紀錄檔名：主檔 `yyyyMMdd-HHmm`；只記錄的呼吸器附檔 `yyyyMMdd-HHmm-<tag>`。

@@ -10,13 +10,13 @@ final class DriveUploadTests: XCTestCase {
     // MARK: 設定
 
     func testConfigTrimsAndRequiresHttps() {
-        let c = UploadConfig(enabled: true, url: " https://x/exec \n", key: " k ")
+        let c = UploadConfig(enabled: true, method: .appsScript, url: " https://x/exec \n", key: " k ")
         XCTAssertTrue(c.isReady)
         XCTAssertEqual(c.trimmedURL, "https://x/exec")
         XCTAssertEqual(c.trimmedKey, "k")
-        XCTAssertFalse(UploadConfig(enabled: true, url: "http://x/exec", key: "k").isReady)
-        XCTAssertFalse(UploadConfig(enabled: false, url: "https://x/exec", key: "k").isReady)
-        XCTAssertFalse(UploadConfig(enabled: true, url: "https://x/exec", key: "  ").isReady)
+        XCTAssertFalse(UploadConfig(enabled: true, method: .appsScript, url: "http://x/exec", key: "k").isReady)
+        XCTAssertFalse(UploadConfig(enabled: false, method: .appsScript, url: "https://x/exec", key: "k").isReady)
+        XCTAssertFalse(UploadConfig(enabled: true, method: .appsScript, url: "https://x/exec", key: "  ").isReady)
         XCTAssertFalse(UploadConfig().isReady)
     }
 
