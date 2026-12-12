@@ -18,8 +18,7 @@ final class CpapMachinesTests: XCTestCase {
         XCTAssertTrue(m.list[0].upload)
         XCTAssertFalse(m.list[1].alarms)
         XCTAssertFalse(m.list[1].upload)
-        XCTAssertEqual(m.alarmMachine?.id, a)
-        XCTAssertEqual(m.recordOnly.map(\.id), [b])
+        XCTAssertEqual(m.alarmMachines.map(\.id), [a])
     }
 
     func testUpsertSameIdKeepsNameAndFlags() {
@@ -39,18 +38,35 @@ final class CpapMachinesTests: XCTestCase {
         XCTAssertEqual(m.list[1].name, "太太")
     }
 
-    func testAlarmIsExclusive() {
+    func testAlarmsNotExclusive() {
         var m = CpapMachines()
         _ = m.upsert(id: a, bleName: "ResMed 791518")
         _ = m.upsert(id: b, bleName: "ResMed 989519")
         m.setAlarms(b, on: true)
-        XCTAssertFalse(m.list[0].alarms)
-        XCTAssertTrue(m.list[1].alarms)
-        XCTAssertEqual(m.alarmMachine?.id, b)
-        XCTAssertEqual(m.recordOnly.map(\.id), [a])
-        m.setAlarms(b, on: false)
-        XCTAssertNil(m.alarmMachine)
-        XCTAssertEqual(m.recordOnly.count, 2)
+        XCTAssertTrue(m.list[0].alarms, "打開另一台不會關掉原本那台")
+        XCTAssertEqual(m.alarmMachines.map(\.id), [a, b])
+        m.setAlarms(a, on: false)
+        XCTAssertEqual(m.alarmMachines.map(\.id), [b])
+        XCTAssertEqual(m.list[0].mutedKinds, AlarmKind.cpapKinds)
+        XCTAssertEqual(m.list[1].mutedKinds, [])
+    }
+
+    func testLegacyMachineDecodesSoundsFromSettings() throws {
+        let old = #"{"list":[{"id":"x","name":"兒子","bleName":"ResMed 1","alarms":true,"upload":true}]}"#
+        let m = try JSONDecoder().decode(CpapMachines.self, from: Data(old.utf8))
+        var s = AlarmSettings(); s.urgentSound = .birds; s.warningSound = .bell
+        XCTAssertNil(m.list[0].urgentSound)
+        XCTAssertEqual(m.list[0].alarm(defaults: s), SourceAlarm(alarms: true, urgentSound: .birds, warningSound: .bell))
+    }
+
+    func testMachineSoundsOverride() throws {
+        var m = CpapMachines()
+        _ = m.upsert(id: a, bleName: "ResMed 1")
+        m.setSounds(a, urgent: .siren, warning: .marimba)
+        XCTAssertEqual(m.list[0].alarm(defaults: AlarmSettings()).urgentSound, .siren)
+        XCTAssertEqual(m.list[0].alarm(defaults: AlarmSettings()).warningSound, .marimba)
+        let back = try JSONDecoder().decode(CpapMachines.self, from: JSONEncoder().encode(m))
+        XCTAssertEqual(back, m)
     }
 
     func testMaxThree() {
@@ -70,7 +86,7 @@ final class CpapMachinesTests: XCTestCase {
         _ = m.upsert(id: b, bleName: "ResMed 2")
         m.remove(a)
         XCTAssertEqual(m.list.map(\.id), [b])
-        XCTAssertNil(m.alarmMachine, "刪掉警報機器後不會自動把警報轉給別台")
+        XCTAssertTrue(m.alarmMachines.isEmpty, "刪掉警報機器後不會自動把警報轉給別台")
     }
 
     func testCodableRoundTrip() throws {
@@ -89,22 +105,6 @@ final class CpapMachinesTests: XCTestCase {
         XCTAssertEqual(CpapMachine(id: a, name: "Kevin", bleName: "ResMed 791518").tag, "791518")
         XCTAssertEqual(CpapMachine(id: b, name: "太太", bleName: "ResMed").tag, "3c2ef5f7")
         XCTAssertEqual(CpapMachine(id: c, name: "x", bleName: "ResMed 12345678901234").tag, "345678901234")
-    }
-
-    func testEffectiveSettings() {
-        var s = AlarmSettings()
-        s.cpapEnabled = true
-        var m = CpapMachines()
-        _ = m.upsert(id: a, bleName: "ResMed 1")
-        XCTAssertTrue(m.effective(s).cpapEnabled)
-        m.setAlarms(a, on: false)
-        XCTAssertFalse(m.effective(s).cpapEnabled)
-        m.setAlarms(a, on: true)
-        s.cpapEnabled = false
-        XCTAssertFalse(m.effective(s).cpapEnabled)
-        // 其他設定原樣保留。
-        s.spo2Low = 88
-        XCTAssertEqual(m.effective(s).spo2Low, 88)
     }
 
     func testNightFileName() {
