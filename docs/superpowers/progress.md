@@ -1,8 +1,8 @@
 # SleepGuard 進度斷點
 
 - status: IN_PROGRESS
-- last_active: 2026-12-12T21:30:00+08:00
-- current: 三台呼吸器分開紀錄。Task 1（Core CpapMachines／NightFileName）與 Task 2（Apps Script 檔名）紅燈測試已寫，下一步實作到綠燈，再做 Task 3（App 多台）。
+- last_active: 2026-12-12T21:32:03+08:00
+- current: 三台呼吸器分開紀錄。Task 1、2 綠燈；Task 3（App 多台）已寫完並推 iOS CI，等結果；之後整體審查、出 ipa。
 - plan: docs/superpowers/plans/2026-12-12-cpap-multi.md
 - spec: docs/superpowers/specs/2026-12-12-cpap-multi-design.md
 - 前一案（呼吸器藍牙單台）：DONE，ios #48，plan 2026-12-12-cpap-ble.md
@@ -50,3 +50,18 @@
 
 ## 三台呼吸器（2026-12-12-cpap-multi）
 - Ruling: Task 1、2 的紅燈一起跑（Core 在雲端、gs 在本機），省一次 CI。
+Task 1: complete (core 188/188)
+Task 2: complete (gs 10/10)
+- Task 3: Ruling: App 層（多台配對儲存、監控、紀錄頁）沒有單元測試可跑（Keychain／CoreBluetooth／SwiftUI），以 3 個新 UI 測試驗證：只記錄的機器有自己一列且警報機器照常響、全部只記錄時漏氣不響、紀錄頁切換人。
+- Task 3: Ruling: 只記錄的機器整晚沒收到資料就不建附檔（避免紀錄頁多一個空白的人）；代價：看不出「那台整晚沒連上」，只能從監控頁當下看。
+- Task 3: Ruling: 刪除警報機器後不自動把警報轉給別台（Kevin 要自己勾）；開始前檢查會提示「每台都只記錄」。
+- Task 3: complete（ios #51：core 188／ui 14／0 警告）
+- Final: 審查（opus，唯讀）：Critical 0、Important 2、Minor 5。
+- Final: fixed I1 警報那台關上傳時主檔仍上傳 — testAlarmMachineUploadOffKeepsNightLocal RED（#52，只有這項失敗、對照組通過）→ GREEN 見下一次 CI
+- Final: Ruling: I2 舊版配對轉移可能弄丟（Keychain 暫時讀不到時刪了舊資料）— 修正為讀回確認或確定沒有才刪；Keychain 失敗無法在 UI 測試模擬，沒有紅燈測試 — 代價：修正若有誤只能真機發現（Kevin 手機的 v48 配對）
+- Final: Ruling: M1 升為 Important（開始前檢查說「不會響警報」但整晚響斷線）並修正；DeviceChecks 在 UI 測試被 FakeChecks 取代，沒有紅燈測試 — 代價同上
+- Final: minor (deferred): M2 重新配對時藍牙名稱沒數字會讓檔名代號改變，Drive 上多一個系列
+- Final: minor (deferred): M3 清單已滿仍顯示配對成功（設定頁已先擋）
+- Final: minor (deferred): M4 舊紀錄的主紀錄分頁用「現在」警報機器的名字
+- Final: minor (deferred): M5 主檔 json 寫入失敗時附檔不會被刪
+

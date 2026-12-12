@@ -212,11 +212,17 @@ final class CpapPairingStore {
     /// UI 測試用：直接放入清單（假機器不需要金鑰）。
     func replaceForUITest(_ m: CpapMachines) { machines = m }
 
+    /// 轉移成功（新位置讀得回同一組金鑰）或確定沒有舊金鑰，才刪舊資料；
+    /// Keychain 暫時讀不到（例如重開機後還沒解鎖）就留著，下次開 App 再試（審查 I2）。
     private func migrateLegacy() {
         guard let idString = defaults.string(forKey: legacyIDKey), let uuid = UUID(uuidString: idString) else { return }
         if let c = Self.decode(clientId: keychain.read("clientId"), keyHex: keychain.read("key")) {
             let name = defaults.string(forKey: legacyNameKey) ?? "ResMed"
-            if addPaired(id: uuid, bleName: name) { save(c, for: uuid.uuidString) }
+            guard addPaired(id: uuid, bleName: name) else { return }
+            save(c, for: uuid.uuidString)
+            guard let back = credentials(for: uuid.uuidString), back.clientId == c.clientId, back.key == c.key else { return }
+        } else if keychain.status("clientId") != errSecItemNotFound || keychain.status("key") != errSecItemNotFound {
+            return
         }
         keychain.delete("clientId")
         keychain.delete("key")
@@ -264,6 +270,13 @@ struct KeychainItems {
 
     func delete(_ account: String) {
         SecItemDelete(query(account) as CFDictionary)
+    }
+
+    /// 只查有沒有這個項目（不讀內容）：errSecItemNotFound＝確定沒有；其他錯誤＝暫時讀不到。
+    func status(_ account: String) -> OSStatus {
+        var q = query(account)
+        q[kSecMatchLimit as String] = kSecMatchLimitOne
+        return SecItemCopyMatching(q as CFDictionary, nil)
     }
 }
 

@@ -102,7 +102,7 @@ struct CpapSetupView: View {
         } header: {
             Text(m.bleName)
         } footer: {
-            Text(m.alarms ? "這台的漏氣、停止送氣、斷線會響警報（只能有一台）。"
+            Text(m.alarms ? "這台的漏氣、停止送氣、斷線會響警報（只能有一台）。這台的數值和血氧存在同一份主紀錄：關掉上傳時，主紀錄整份都不上傳。"
                           : "只記錄：不響警報、不發通知，斷線只會讓紀錄空一段。")
         }
         .disabled(model.isMonitoring)

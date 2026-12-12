@@ -36,12 +36,18 @@ final class DeviceChecks: DeviceChecking {
         }
         if settings.cpapEnabled {
             let paired = cpapStore.paired
-            let alarm = paired.first { $0.alarms }
             let names = paired.map { $0.alarms ? "\($0.name)（警報）" : $0.name }.joined(separator: "、")
             items.append(PreflightItem(id: "cpappair", title: "呼吸器藍牙已配對",
-                                       detail: paired.isEmpty ? "尚未配對任何呼吸器：設定 → 呼吸器藍牙"
+                                       detail: paired.isEmpty ? "尚未配對任何呼吸器：設定 → 呼吸器"
                                            : "\(names)（myAir App 要保持解除配對）", ok: !paired.isEmpty))
-            if !paired.isEmpty, alarm == nil {
+            // 以清單上的警報勾選為準（跟實際警報判斷一致），再看它有沒有金鑰。
+            if let alarm = cpapStore.machines.alarmMachine {
+                if cpapStore.credentials(for: alarm.id) == nil {
+                    items.append(PreflightItem(id: "cpapalarm", title: "負責警報的呼吸器可以連線",
+                                               detail: "「\(alarm.name)」的配對資料不見了，請重新配對，否則整晚會響「呼吸器藍牙斷線」",
+                                               ok: false))
+                }
+            } else if !cpapStore.machines.list.isEmpty {
                 items.append(PreflightItem(id: "cpapalarm", title: "有一台呼吸器負責警報",
                                            detail: "目前每台都只記錄，呼吸器不會響任何警報", ok: nil))
             }

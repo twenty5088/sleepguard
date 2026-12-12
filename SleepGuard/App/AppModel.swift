@@ -150,7 +150,7 @@ final class AppModel {
         perform(session.stop(at: t))
         saveLog()
         env.activeNight.name = nil
-        if uploadConfig.isReady, session.log.rows.count > 0, uploadScheduler.beginOrQueue() {
+        if uploadConfig.isReady, session.log.rows.count > 0, !nightUploadNames.isEmpty, uploadScheduler.beginOrQueue() {
             uploadNights(nightUploadNames)
         }
         ring?.stop(); ring = nil
@@ -255,7 +255,7 @@ final class AppModel {
         if t - lastLogSave >= NightLog.saveIntervalSeconds {
             lastLogSave = t
             saveLog()
-            if uploadConfig.isReady, uploadScheduler.begin(at: t) {
+            if uploadConfig.isReady, !nightUploadNames.isEmpty, uploadScheduler.begin(at: t) {
                 uploadNights(nightUploadNames)
             }
         }
@@ -331,7 +331,8 @@ final class AppModel {
         guard uploadConfig.isReady, !isMonitoring else { return }
         let all = env.logStore.listAll()
         let uploadTags = Set(env.cpapStore.machines.list.filter(\.upload).map(\.tag))
-        let mains = all.filter { !NightFileName.isExtra($0.name) }.map { (name: $0.name, endedAt: $0.endedAt) }
+        let mains = all.filter { !NightFileName.isExtra($0.name) && Self.uploadsMain(settings, env.cpapStore.machines) }
+            .map { (name: $0.name, endedAt: $0.endedAt) }
         let extras = all.filter { s in
             NightFileName.isExtra(s.name) && uploadTags.contains(String(s.name.dropFirst(NightFileName.base(of: s.name).count + 1)))
         }.map { (name: $0.name, endedAt: $0.endedAt) }
@@ -377,13 +378,20 @@ final class AppModel {
         let now = env.clock.now()
         env.logStore.save(session.log, endedAt: now, retention: settings.logRetentionNights)
         let base = LogStore.name(for: session.log.startedAt)
-        var names = [base]
+        // 主檔含負責警報那台的呼吸器數值：那台關掉上傳時，主檔也留在手機（審查 I1）。
+        var names = Self.uploadsMain(settings, runMachines) ? [base] : []
         // 只記錄的呼吸器：有收到資料才建檔（整晚沒連上就不會多一個空白的人）。
         for e in extraCpaps where !e.log.rows.isEmpty {
             env.logStore.save(e.log, endedAt: now, retention: settings.logRetentionNights, machine: e.machine)
             if e.machine.upload { names.append(NightFileName.extra(base: base, tag: e.machine.tag)) }
         }
         nightUploadNames = names
+    }
+
+    /// 主檔要不要上傳：沒開呼吸器藍牙或沒有負責警報的那台＝照上傳總開關；有的話看那台的「上傳」勾選。
+    private static func uploadsMain(_ settings: AlarmSettings, _ machines: CpapMachines) -> Bool {
+        guard settings.cpapEnabled, let m = machines.alarmMachine else { return true }
+        return m.upload
     }
 
     private func refreshCpapRows() {
