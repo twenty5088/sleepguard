@@ -1,11 +1,16 @@
 # SleepGuard 進度斷點
 
-- status: DONE
-- last_active: 2026-12-12T22:00:00+08:00
-- current: 三台呼吸器分開紀錄完成：ios #53 core 188／ui 16／0 警告，gs 10/10，dist/SleepGuard-v53.ipa。待 Kevin 真機測試（先 Kevin 那台）；Apps Script 檔名規則已放寬，部署時用新範本。
-- plan: docs/superpowers/plans/2026-12-12-cpap-multi.md
-- spec: docs/superpowers/specs/2026-12-12-cpap-multi-design.md
-- 前一案（呼吸器藍牙單台）：DONE，ios #48，plan 2026-12-12-cpap-ble.md
+- status: IN_PROGRESS
+- last_active: 2026-12-13T00:30:00+08:00
+- current: 每個來源各自警報＋裝置管理＋Drive 資料夾。Task 1 開始（core 紅測試）。
+- plan: docs/superpowers/plans/2026-12-12-per-source-alarms.md
+- spec: docs/superpowers/specs/2026-12-12-per-source-alarms-design.md
+- 前一案（三台呼吸器分開紀錄）：DONE，ios #53，plan 2026-12-12-cpap-multi.md
+- 前前一案（呼吸器藍牙單台）：DONE，ios #48，plan 2026-12-12-cpap-ble.md
+
+## 本案（per-source-alarms）紀錄
+- Pre-flight: Task 2/3/4 皆吃 Task 1 介面；Task 3 吃 Task 2 的 cpapRows；無衝突。
+- Ruling: 主檔不再含呼吸器，故主檔上傳只看上傳總開關（設計「主檔上傳開關保留」即總開關）— 主檔只剩血氧＋插座，沒有獨立開關的需要 — 若 Kevin 想只傳呼吸器不傳血氧，要再加開關。
 
 ## 完成紀錄
 - Task 1: complete（smoke 1）
