@@ -152,6 +152,26 @@ final class As11LinkTests: XCTestCase {
         XCTAssertEqual(r.samples.first?.ageSeconds, 2)
     }
 
+    /// 實機：送出 StartKeyExchange 後機器螢幕才顯示 4 位數，要等使用者輸入。
+    func testPairingWaitsForPasskeyFromScreen() {
+        var machine = FakeMachine(passkey: "4821")
+        var link = As11Link(credentials: nil, pair: true)
+        var out = link.begin()
+        XCTAssertEqual(link.phase, .pairing)
+        out = link.receive(machine.handle(out.send))
+        XCTAssertEqual(link.phase, .awaitingPasskey)
+        XCTAssertTrue(out.send.isEmpty)
+        out = link.submitPasskey(" 4821 ")
+        XCTAssertEqual(out.send.count, 1)
+        out = link.receive(machine.handle(out.send))
+        XCTAssertNotNil(out.paired)
+        out = link.receive(machine.handle(out.send))
+        XCTAssertEqual(link.phase, .streaming)
+        XCTAssertEqual(out.samples.count, 2)
+        // 不是等待密碼時送密碼不做事。
+        XCTAssertTrue(link.submitPasskey("4821").send.isEmpty)
+    }
+
     func testResumeWithSavedPairing() {
         var first = FakeMachine(passkey: "4821")
         var pairLink = As11Link(credentials: nil, passkey: "4821")
