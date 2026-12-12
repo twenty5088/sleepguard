@@ -35,6 +35,8 @@ final class LogStore {
         let eventCount: Int
         /// 只記錄的呼吸器附檔：配對時取的名字（例如「Kevin」）；主檔為 nil。
         var machineName: String? = nil
+        /// 這份有沒有呼吸器數值（舊紀錄沒有這欄＝nil）。
+        var hasCpap: Bool? = nil
     }
 
     private let folder: URL
@@ -53,7 +55,7 @@ final class LogStore {
         let name = machine.map { NightFileName.extra(base: base, tag: $0.tag) } ?? base
         let raised = log.events.filter { if case .raised = $0.event { return true } else { return false } }.count
         let summary = Summary(name: name, startedAt: log.startedAt, endedAt: endedAt, minSpO2: log.minSpO2, eventCount: raised,
-                              machineName: machine?.name)
+                              machineName: machine?.name, hasCpap: log.rows.contains { $0.cpap != nil })
         try? Data(log.csv().utf8).write(to: csvURL(name), options: .atomic)
         if let data = try? JSONEncoder().encode(summary) {
             try? data.write(to: folder.appendingPathComponent(name + ".json"), options: .atomic)
@@ -289,18 +291,27 @@ final class UploadStore {
     private let enabledKey = "uploadEnabled"
     private let uploadedKey = "uploadedNights"
     private let statusKey = "uploadStatus"
+    private let methodKey = "uploadMethod"
+    private let folderKey = "uploadFolderName"
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
     }
 
+    /// 沒存過方式（v53 以前）：已填網址的沿用 Apps Script，其他人預設資料夾方式。
     func load() -> UploadConfig {
-        UploadConfig(enabled: defaults.bool(forKey: enabledKey), method: .appsScript,
-                     url: keychain.read("url") ?? "", key: keychain.read("key") ?? "")
+        let url = keychain.read("url") ?? ""
+        let method = defaults.string(forKey: methodKey).flatMap(UploadMethod.init(rawValue:))
+            ?? (url.isEmpty ? .folder : .appsScript)
+        return UploadConfig(enabled: defaults.bool(forKey: enabledKey), method: method,
+                            url: url, key: keychain.read("key") ?? "",
+                            folderName: defaults.string(forKey: folderKey) ?? "")
     }
 
     func save(_ c: UploadConfig) {
         defaults.set(c.enabled, forKey: enabledKey)
+        defaults.set(c.method.rawValue, forKey: methodKey)
+        defaults.set(c.folderName, forKey: folderKey)
         keychain.write("url", c.url)
         keychain.write("key", c.key)
     }
@@ -320,7 +331,9 @@ final class UploadStore {
     }
 
     func reset() {
-        for k in [enabledKey, uploadedKey, statusKey] { defaults.removeObject(forKey: k) }
+        for k in [enabledKey, uploadedKey, statusKey, methodKey, folderKey, FolderWriter.bookmarkKey] {
+            defaults.removeObject(forKey: k)
+        }
         keychain.delete("url")
         keychain.delete("key")
     }

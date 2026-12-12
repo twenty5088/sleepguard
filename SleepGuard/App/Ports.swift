@@ -34,6 +34,16 @@ protocol CpapSource: AnyObject {
 
 /// 夜間紀錄上傳（正式版走 Apps Script → Google Drive；UI 測試用假上傳器）。
 @MainActor
+/// 把紀錄寫進「檔案」App 選的資料夾（Google Drive App 的資料夾）。
+@MainActor
+protocol NightFolderWriting: AnyObject {
+    /// 記住選好的資料夾，回傳資料夾名稱。
+    func choose(_ url: URL) -> Result<String, FolderError>
+    func write(name: String, csv: String) async -> UploadReply
+    /// 寫一個小測試檔（sleepguard-test.csv）。
+    func writeTest() async -> UploadReply
+}
+
 protocol NightUploading: AnyObject {
     func ping(url: String, key: String) async -> UploadReply
     func upload(url: String, key: String, name: String, csv: String) async -> UploadReply

@@ -1,5 +1,17 @@
 # 睡眠守護：上傳到 Google Drive 的部署步驟
 
+## 建議做法：Google Drive 資料夾（不用部署、不用網址金鑰）
+
+1. iPhone 安裝並登入 **Google Drive App**（用 Drive 同步到電腦的那個個人帳號）。
+2. 在 Google Drive 建一個資料夾，例如「睡眠守護」。
+3. 打開 iPhone「檔案」App →「瀏覽」→ 右上「⋯」→「編輯」→ 打開 **Google Drive**。
+4. 睡眠守護 App → 設定 → 上傳到 Google Drive：打開開關，方式選「Google Drive 資料夾」→「選擇資料夾」→「瀏覽」→ Google Drive → 選第 2 步的資料夾 →「打開」。
+5. 按「寫入測試檔」，幾分鐘內電腦的 `G:\我的雲端硬碟\睡眠守護\` 會出現 `sleepguard-test.csv`。
+
+之後每 5 分鐘、停止時、開 App 時，紀錄會寫進那個資料夾，由 Google Drive App 同步上雲（Drive App 需要時間在背景同步，早上打開 Drive App 會更快）。資料夾被刪掉或改了權限時，上傳頁會寫「請重新選擇資料夾」，警報不受影響。
+
+## 進階做法：Apps Script 網頁應用程式
+
 App 監測時每 5 分鐘、停止時、開啟 App 時，把當晚紀錄 CSV 上傳到你的 Google Drive：
 `我的雲端硬碟/睡眠守護/紀錄/<yyyyMMdd-HHmm>.csv`，電腦上由 Google Drive 桌面版同步到 `G:\我的雲端硬碟\睡眠守護\紀錄\`。
 

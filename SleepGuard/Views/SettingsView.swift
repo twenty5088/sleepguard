@@ -3,6 +3,8 @@ import SwiftUI
 
 struct SettingsView: View {
     @Bindable var model: AppModel
+    /// 呼吸器清單（回到這頁時重讀，顯示幾台、幾台響警報）。
+    @State private var machines = CpapMachines()
 
     var body: some View {
         NavigationStack {
@@ -11,17 +13,25 @@ struct SettingsView: View {
                     Section { Text("監控中修改的設定，下次開始監控才會生效。").foregroundStyle(.orange) }
                 }
                 Section {
-                    Toggle("血氧戒指（O2Ring S）", isOn: $model.settings.ringEnabled)
-                    Toggle("呼吸器插座（Tapo P110M）", isOn: $model.settings.plugEnabled)
-                    NavigationLink("插座連線設定") { PlugSetupView(model: model) }
-                    NavigationLink("插座耗電校準") { CalibrationView(model: model) }
-                    Toggle("呼吸器藍牙（AirCurve 11）", isOn: $model.settings.cpapEnabled)
-                        .accessibilityIdentifier("cpapToggle")
-                    NavigationLink("呼吸器（配對、名字、警報）") { CpapSetupView(model: model) }
-                        .accessibilityIdentifier("cpapSetupLink")
+                    NavigationLink { RingDeviceView(model: model) } label: {
+                        DeviceRow(icon: "circle.circle", title: "血氧戒指",
+                                  detail: Self.state(enabled: model.settings.ringEnabled, alarms: model.settings.ringAlarm.alarms))
+                    }
+                    .accessibilityIdentifier("deviceRing")
+                    NavigationLink { PlugDeviceView(model: model) } label: {
+                        DeviceRow(icon: "powerplug", title: "呼吸器插座",
+                                  detail: Self.state(enabled: model.settings.plugEnabled, alarms: model.settings.plugAlarm.alarms))
+                    }
+                    .accessibilityIdentifier("devicePlug")
+                    NavigationLink { CpapSetupView(model: model) } label: {
+                        DeviceRow(icon: "lungs", title: "呼吸器藍牙", detail: cpapDetail)
+                    }
+                    .accessibilityIdentifier("deviceCpap")
                     NavigationLink("上傳到 Google Drive") { UploadSettingsView(model: model) }
                         .accessibilityIdentifier("uploadSettingsLink")
-                } header: { Text("裝置") }
+                } header: { Text("裝置") } footer: {
+                    Text("每個裝置各自決定「響警報」或「只記錄」（只記錄＝照樣收數據、不響）。警報聲也在各裝置裡選。")
+                }
 
                 Section {
                     Stepper("血氧偏低：< \(model.settings.spo2Low)%", value: $model.settings.spo2Low, in: 80...95)
@@ -36,12 +46,6 @@ struct SettingsView: View {
                     Stepper("過低：< \(model.settings.hrLow)", value: $model.settings.hrLow, in: 30...80)
                     Stepper("過高：> \(model.settings.hrHigh)", value: $model.settings.hrHigh, in: 100...200)
                     Stepper("持續 \(Int(model.settings.hrSeconds)) 秒", value: $model.settings.hrSeconds, in: 5...60)
-                }
-
-                Section("戒指") {
-                    Stepper("脫落持續 \(Int(model.settings.ringOffSeconds)) 秒才警報", value: $model.settings.ringOffSeconds, in: 10...120, step: 5)
-                    Stepper("斷線持續 \(Int(model.settings.ringLostSeconds)) 秒才警報", value: $model.settings.ringLostSeconds, in: 10...120, step: 5)
-                    Stepper("電量低於 \(model.settings.ringBatteryLow)% 提醒", value: $model.settings.ringBatteryLow, in: 5...50, step: 5)
                 }
 
                 Section {
@@ -66,27 +70,12 @@ struct SettingsView: View {
                     Text("面罩拔掉時，機器會先大量漏氣、接著停機（SmartStop）；兩種都會發出緊急警報。預設值是推估，請在真機上看實際漏氣量後再調。")
                 }
 
-                Section {
-                    Picker("緊急警報聲", selection: $model.settings.urgentSound) {
-                        ForEach(AlarmSound.allCases, id: \.self) { Text($0.title).tag($0) }
-                    }
-                    .accessibilityIdentifier("urgentSoundPicker")
-                    .onChange(of: model.settings.urgentSound) { _, s in model.previewSound(s) }
-                    Picker("注意警報聲", selection: $model.settings.warningSound) {
-                        ForEach(AlarmSound.allCases, id: \.self) { Text($0.title).tag($0) }
-                    }
-                    .accessibilityIdentifier("warningSoundPicker")
-                    .onChange(of: model.settings.warningSound) { _, s in model.previewSound(s) }
-                } header: { Text("警報聲") } footer: {
-                    Text("選了就會試聽 3 秒。緊急：血氧過低、呼吸器停止送氣等；注意：戒指脫落、斷線、手機沒充電等。標示「較柔和」的聲音半夜可能叫不醒，緊急警報建議選大聲的。")
-                }
-
                 Section("警報") {
                     Stepper("緊急警報確認後 \(Int(model.settings.repeatUrgentSeconds / 60)) 分鐘再響",
                             value: $model.settings.repeatUrgentSeconds, in: 60...600, step: 60)
                     Stepper("一般警報確認後 \(Int(model.settings.repeatWarningSeconds / 60)) 分鐘再響",
                             value: $model.settings.repeatWarningSeconds, in: 60...1800, step: 60)
-                    Button("測試警報音（3 秒）") { model.testAlarm() }
+                    Button("測試警報音（3 秒，用戒指的緊急警報聲）") { model.testAlarm() }
                 }
 
                 Section {
@@ -95,7 +84,20 @@ struct SettingsView: View {
                 }
             }
             .navigationTitle("設定")
+            .onAppear { machines = model.env.cpapStore.machines }
         }
+    }
+
+    private var cpapDetail: String {
+        let n = machines.list.count
+        guard n > 0 else { return "未配對" }
+        let on = machines.alarmMachines.count
+        return "\(n)/\(CpapMachines.maxCount) 台・" + (on == 0 ? "都只記錄" : "\(on) 台響警報")
+    }
+
+    static func state(enabled: Bool, alarms: Bool) -> String {
+        guard enabled else { return "未使用" }
+        return alarms ? "響警報" : "只記錄"
     }
 
     private func fmt(_ v: Double) -> String { String(format: "%.1f", v) }

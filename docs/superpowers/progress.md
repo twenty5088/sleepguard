@@ -1,7 +1,7 @@
 # SleepGuard 進度斷點
 
 - status: IN_PROGRESS
-- last_active: 2026-12-13T07:13:45+08:00
+- last_active: 2026-12-13T07:48:44+08:00
 - current: 每個來源各自警報＋裝置管理＋Drive 資料夾。Task 1 完成（core 204/204）；Task 2 開始（App 每台一個 session）。
 - plan: docs/superpowers/plans/2026-12-12-per-source-alarms.md
 - spec: docs/superpowers/specs/2026-12-12-per-source-alarms-design.md
@@ -79,3 +79,7 @@ Task 2: complete (gs 10/10)
 - Task 2: Ruling: 主檔（血氧＋插座）一律照上傳總開關；呼吸器數值改存在各台自己的附檔 — 依 spec C — 舊版「警報那台關上傳時主檔也不上傳」的行為取消。
 - Task 2: iOS CI 8b8ee43 → core 204/204、UI 17/18；唯一失敗 testAlarmMachineUploadOffKeepsNightLocal（舊規則，依上方 Ruling 改寫，綠燈隨 Task 3 一起驗）。
 - Task 3+4: Ruling: 兩個任務的失敗測試合併成一次紅燈 CI（測試檔單獨 commit）— 每次 iOS CI 約 20 分鐘 — 若某任務的測試寫錯，要到綠燈那次才看得出是哪一個任務。
+- Task 3+4: 紅燈 CI 1165876 → core 204/204、UI 13/24；失敗 11 個＝預期清單（DevicesSection、MachineDetail、RingAlarmToggle、AlarmSoundChoicePersists、NightSwitchesPerson、UploadSettingsAndUploadOnStop、兩個上傳紀錄、三個資料夾）。
+- Task 3+4: Ruling: 兩個任務的實作合併一個 commit、一次綠燈 CI — Stores.swift 同時含兩任務的修改 — 審查時較難分辨哪段屬哪個任務。
+- Task 4: Ruling: NightFolderWriting.choose 回 Result<String, FolderError>（計畫寫 UploadFailure，但專案沒有這個型別）— 只是命名 — 無。
+- Task 2: Ruling: 上傳紀錄測試改用 UI 測試專用的 uploadLog（列出假上傳器收到的檔名）— 主檔照總開關上傳後，只看狀態文字分不出呼吸器附檔有沒有上傳 — 正式版不顯示。

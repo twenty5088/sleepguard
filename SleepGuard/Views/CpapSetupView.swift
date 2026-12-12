@@ -1,10 +1,59 @@
 import SleepGuardCore
 import SwiftUI
 
-/// 設定 → 呼吸器：最多 3 台，每台各自配對、取名字、勾選「警報」與「上傳」。
-/// 配對：搜尋附近的 ResMed 呼吸器 → 選一台 → 輸入機器螢幕上的 4 位數 → 試讀數值。
-/// 配對資料只存在這支手機的 Keychain；「忘記」只清手機資料，不對機器送任何指令。
+/// 設定 → 裝置 → 呼吸器：已配對的機器清單（點進去各自設定）＋新增。
+/// 最多 3 台，可以同時連線；每台各自決定響警報或只記錄。
 struct CpapSetupView: View {
+    @Bindable var model: AppModel
+    @State private var machines = CpapMachines()
+
+    private var store: CpapPairingStore { model.env.cpapStore }
+
+    var body: some View {
+        Form {
+            Section {
+                if machines.list.isEmpty {
+                    Text("尚未配對任何呼吸器").foregroundStyle(.secondary)
+                }
+                ForEach(machines.list) { m in
+                    NavigationLink {
+                        CpapMachineView(model: model, id: m.id)
+                    } label: {
+                        HStack {
+                            Label(m.name, systemImage: "lungs")
+                            Spacer()
+                            Text(m.alarms ? "響警報" : "只記錄")
+                                .font(.footnote)
+                                .foregroundStyle(m.alarms ? Color.red : Color.secondary)
+                        }
+                        .accessibilityElement(children: .combine)
+                    }
+                    .accessibilityIdentifier("cpapMachineRow")
+                }
+            } header: { Text("已配對（\(machines.list.count)/\(CpapMachines.maxCount)）") } footer: {
+                Text("監控時三台同時連線，各自一份紀錄。點一台可以改名字、響警報或只記錄、警報聲、上傳。")
+            }
+            Section {
+                NavigationLink {
+                    CpapAddView(model: model)
+                } label: {
+                    Label("新增呼吸器", systemImage: "plus.circle")
+                }
+                .accessibilityIdentifier("cpapAddButton")
+                .disabled(model.isMonitoring || machines.list.count >= CpapMachines.maxCount)
+            } footer: {
+                if model.isMonitoring { Text("監控中無法配對，請先停止監控。") }
+                else if machines.list.count >= CpapMachines.maxCount { Text("已有 3 台：要換機器請先點進其中一台「忘記」。") }
+            }
+        }
+        .navigationTitle("呼吸器")
+        .onAppear { machines = store.machines }
+    }
+}
+
+/// 新增（或重新配對）一台呼吸器：搜尋 → 選一台 → 輸入機器螢幕上的 4 位數 → 試讀數值。
+/// 配對資料只存在這支手機的 Keychain。
+struct CpapAddView: View {
     @Bindable var model: AppModel
 
     @State private var machines = CpapMachines()
@@ -21,13 +70,6 @@ struct CpapSetupView: View {
 
     var body: some View {
         Form {
-            if machines.list.isEmpty {
-                Section { Text("尚未配對任何呼吸器").foregroundStyle(.secondary) }
-            }
-            ForEach(machines.list) { m in
-                machineSection(m)
-            }
-
             Section {
                 Text("1. 先在 myAir App 解除這台呼吸器，並在 iPhone 設定 → 藍牙「忘記此裝置」（呼吸器一次只能連一支手機）。")
                 Text("2. 呼吸器進入配對模式（選單：更多 → myAir App → 連線；各機型字樣可能略有不同）。")
@@ -37,7 +79,7 @@ struct CpapSetupView: View {
             }
 
             if model.isMonitoring {
-                Section { Text("監控中無法配對或修改，請先停止監控。").foregroundStyle(.orange) }
+                Section { Text("監控中無法配對，請先停止監控。").foregroundStyle(.orange) }
             } else if let client {
                 pairingSection(client)
             } else {
@@ -58,12 +100,12 @@ struct CpapSetupView: View {
                     if scanner.devices.isEmpty {
                         Text("找不到呼吸器：請確認機器開著、在 10 公尺內").foregroundStyle(.secondary)
                     }
-                } header: { Text("新增呼吸器（\(scanner.statusText)）") } footer: {
-                    if isFull { Text("已有 3 台：要換機器請先「忘記」其中一台。") }
+                } header: { Text("附近的呼吸器（\(scanner.statusText)）") } footer: {
+                    Text("看不到某一台時，通常是：① 它正被 myAir 或別支手機連著（先在那支手機解除）；② 沒有進入配對模式（配對模式只維持幾分鐘，過了要重進）；③ 離手機太遠或隔了牆。已配對的機器也會出現在這裡（標「重新配對」）。")
                 }
             }
         }
-        .navigationTitle("呼吸器")
+        .navigationTitle("新增呼吸器")
         .onAppear {
             machines = store.machines
             if !model.isMonitoring { scanner.start() }
@@ -73,44 +115,6 @@ struct CpapSetupView: View {
             client?.stop()
             client = nil
         }
-    }
-
-    // MARK: 每台的設定
-
-    @ViewBuilder
-    private func machineSection(_ m: CpapMachine) -> some View {
-        Section {
-            TextField("名字（例如：兒子）", text: Binding(
-                get: { m.name },
-                set: { v in change { $0.rename(m.id, to: v) } }))
-                .accessibilityIdentifier("cpapMachineName")
-            Toggle("響警報", isOn: Binding(
-                get: { m.alarms },
-                set: { v in change { $0.setAlarms(m.id, on: v) } }))
-                .accessibilityIdentifier("cpapMachineAlarm")
-            Toggle("上傳到 Google Drive", isOn: Binding(
-                get: { m.upload },
-                set: { v in change { $0.setUpload(m.id, on: v) } }))
-                .accessibilityIdentifier("cpapMachineUpload")
-            if store.credentials(for: m.id) == nil, !model.env.isUITest {
-                Text("配對資料不見了，請重新配對").foregroundStyle(.orange)
-            }
-            Button("忘記這台（只清手機上的配對資料）", role: .destructive) {
-                store.forget(m.id)
-                machines = store.machines
-            }
-        } header: {
-            Text(m.bleName)
-        } footer: {
-            Text(m.alarms ? "這台的漏氣、停止送氣、斷線會響警報（只能有一台）。這台的數值和血氧存在同一份主紀錄：關掉上傳時，主紀錄整份都不上傳。"
-                          : "只記錄：不響警報、不發通知，斷線只會讓紀錄空一段。")
-        }
-        .disabled(model.isMonitoring)
-    }
-
-    private func change(_ f: (inout CpapMachines) -> Void) {
-        store.update(f)
-        machines = store.machines
     }
 
     // MARK: 配對
@@ -128,7 +132,7 @@ struct CpapSetupView: View {
             if phase == .streaming {
                 Label("配對成功", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
                 if let s = lastSample { Text(s.displayText).font(.footnote.monospacedDigit()) }
-                Text("可以在上方幫這台取名字（例如：兒子、Kevin、太太），並確認只有一台開「響警報」。")
+                Text("回上一頁點這台，可以取名字（例如：兒子、Kevin、太太）、設定響警報或只記錄。")
                     .font(.footnote).foregroundStyle(.secondary)
             }
             if case .failed = phase {

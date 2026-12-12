@@ -168,10 +168,30 @@ final class FakeChecks: DeviceChecking {
 @MainActor
 final class FakeUploader: NightUploading {
     private(set) var uploadCount = 0
+    /// 傳過的檔名（UI 測試從上傳頁的 uploadLog 讀）。
+    private(set) var names: [String] = []
     func ping(url: String, key: String) async -> UploadReply { reply(key) }
     func upload(url: String, key: String, name: String, csv: String) async -> UploadReply {
         uploadCount += 1
+        names.append(name)
         return reply(key)
     }
     private func reply(_ key: String) -> UploadReply { key == "test-key" ? .ok : .failed(DriveUploadReplyText.badKey) }
+}
+
+/// UI 測試的資料夾寫入器：不碰檔案系統；`broken` 模擬資料夾失效。
+@MainActor
+final class FakeFolderWriter: NightFolderWriting {
+    private let broken: Bool
+    private(set) var names: [String] = []
+
+    init(broken: Bool) { self.broken = broken }
+
+    func choose(_ url: URL) -> Result<String, FolderError> { .success(url.lastPathComponent) }
+    func write(name: String, csv: String) async -> UploadReply {
+        guard !broken else { return .failed(FolderWriter.reselect) }
+        names.append(name)
+        return .ok
+    }
+    func writeTest() async -> UploadReply { broken ? .failed(FolderWriter.reselect) : .ok }
 }

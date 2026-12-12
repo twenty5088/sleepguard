@@ -56,6 +56,11 @@ final class AppModel {
         if env.isUITest, ProcessInfo.processInfo.arguments.contains("-uploadReady") {
             uploadConfig = UploadConfig(enabled: true, method: .appsScript, url: "https://example.invalid/exec", key: "test-key")
         }
+        // `-uploadFolderReady` / `-uploadFolderBroken`：資料夾方式、已選資料夾「紀錄」（假寫入器；Broken 一律回請重新選擇）。
+        if env.isUITest, ProcessInfo.processInfo.arguments.contains("-uploadFolderReady")
+            || ProcessInfo.processInfo.arguments.contains("-uploadFolderBroken") {
+            uploadConfig = UploadConfig(enabled: true, method: .folder, folderName: "紀錄")
+        }
         uploadStatus = env.uploadStore.status
         var s = env.settingsStore.load()
         if env.isUITest {
@@ -334,6 +339,29 @@ final class AppModel {
         }
     }
 
+    /// 選好 Google Drive 資料夾（檔案 App 的資料夾選擇器回來）。
+    func chooseFolder(_ url: URL) {
+        switch env.folderWriter.choose(url) {
+        case .success(let name):
+            uploadConfig.folderName = name
+            setUploadStatus("已選擇資料夾：\(name)")
+        case .failure(let e):
+            setUploadStatus("選擇資料夾失敗：\(e.message)")
+        }
+    }
+
+    /// 設定頁「寫入測試檔」：在選好的資料夾寫 sleepguard-test.csv。
+    func testFolderWrite() {
+        let folder = uploadConfig.folderName
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            switch await self.env.folderWriter.writeTest() {
+            case .ok: self.setUploadStatus("寫入成功：\(folder)/sleepguard-test.csv（Google Drive App 同步後電腦就看得到）")
+            case .failed(let why): self.setUploadStatus("寫入失敗：\(why)")
+            }
+        }
+    }
+
     /// App 開啟時補傳：最近 2 晚中，本機紀錄比上次成功上傳還新的（例如停止那一刻沒有網路）。
     func uploadPendingNights() {
         guard uploadConfig.isReady, !isMonitoring else { return }
@@ -360,7 +388,11 @@ final class AppModel {
                 // 記「讀檔當下」而非「傳完」的時間：傳的途中又存了新內容（endedAt 較晚），下次開 App 仍會補傳。
                 let readAt = self.env.clock.now()
                 guard let csv = try? String(contentsOf: self.env.logStore.csvURL(name), encoding: .utf8) else { continue }
-                let reply = await self.env.uploader.upload(url: c.trimmedURL, key: c.trimmedKey, name: name, csv: csv)
+                let reply: UploadReply
+                switch c.method {
+                case .folder: reply = await self.env.folderWriter.write(name: name, csv: csv)
+                case .appsScript: reply = await self.env.uploader.upload(url: c.trimmedURL, key: c.trimmedKey, name: name, csv: csv)
+                }
                 if reply == .ok {
                     var u = self.env.uploadStore.uploaded
                     u[name] = readAt

@@ -19,9 +19,10 @@ struct NightChartView: View {
                 if failed {
                     message("無法讀取這晚的紀錄")
                 } else if let chart, isExtra {
-                    // 只記錄的呼吸器（Kevin、太太）：沒有血氧與警報，只看呼吸器摘要與曲線。
+                    // 每台呼吸器自己的一份：沒有血氧，看呼吸器摘要、曲線與這台的警報（只記錄的標「未響」）。
                     if let s = chart.cpapSummary { cpapSummary(s) } else { message("這晚沒有呼吸器資料") }
                     if chart.start != nil, !chart.leak.isEmpty || !chart.respRate.isEmpty { cpapCharts(chart) }
+                    alarmList(chart)
                 } else if let chart {
                     if chart.spo2.isEmpty { message("這晚沒有血氧資料") }
                     // 沒有血氧（戒指關閉／沒電）時，送氣色帶與警報仍要畫出來。
@@ -105,7 +106,7 @@ struct NightChartView: View {
                     .lineStyle(StrokeStyle(lineWidth: 1))
                 ForEach(Array(c.alarms.enumerated()), id: \.offset) { _, a in
                     RuleMark(x: .value("警報", Self.date(a.time)), yStart: .value("下", bandTop), yEnd: .value("上", 100))
-                        .foregroundStyle(Self.color(a.kind).opacity(0.8))
+                        .foregroundStyle(Self.color(a).opacity(0.8))
                         .lineStyle(StrokeStyle(lineWidth: 1.5))
                 }
                 if let selected {
@@ -237,9 +238,10 @@ struct NightChartView: View {
             }
             ForEach(Array(c.alarms.enumerated()), id: \.offset) { _, a in
                 HStack(spacing: 8) {
-                    Circle().fill(Self.color(a.kind)).frame(width: 8, height: 8)
+                    Circle().fill(Self.color(a)).frame(width: 8, height: 8)
                     Text(Self.clock(a.time)).monospacedDigit()
-                    Text(a.kind.title)
+                    Text(a.silent ? a.kind.title + "（未響）" : a.kind.title)
+                        .foregroundStyle(a.silent ? Color.secondary : Color.primary)
                 }
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier("alarmRow")
@@ -258,7 +260,10 @@ struct NightChartView: View {
         return f.string(from: date(t))
     }
 
-    static func color(_ kind: AlarmKind) -> Color { kind.level == .urgent ? .red : .orange }
+    /// 只記錄（未響）的灰色；有響的緊急紅、注意橘。
+    static func color(_ a: AlarmMark) -> Color {
+        a.silent ? .gray : (a.kind.level == .urgent ? .red : .orange)
+    }
 
     static func color(_ state: NightChart.Therapy) -> Color {
         switch state {
@@ -269,7 +274,7 @@ struct NightChartView: View {
     }
 }
 
-/// 某一晚：上方切換看誰（主紀錄＝負責警報的那台＋血氧；其他＝只記錄的呼吸器），下方是那個人的圖表。
+/// 某一晚：上方切換看哪一份（血氧／插座主檔、每台呼吸器各一份），下方是那份的圖表。
 struct NightDetailView: View {
     let model: AppModel
     let main: LogStore.Summary
@@ -287,8 +292,8 @@ struct NightDetailView: View {
         VStack(spacing: 0) {
             if !extras.isEmpty {
                 Picker("看誰", selection: $selected) {
-                    Text(model.env.cpapStore.machines.alarmMachines.first?.name ?? "主紀錄").tag(main.name)
-                    ForEach(extras) { e in Text(e.machineName ?? e.name).tag(e.name) }
+                    Text(Self.mainTitle(main)).tag(main.name)
+                    ForEach(extras) { e in Text(Self.extraTitle(e, machines: model.env.cpapStore.machines)).tag(e.name) }
                 }
                 .pickerStyle(.segmented)
                 .padding(.horizontal)
@@ -299,5 +304,18 @@ struct NightDetailView: View {
                 .id(current.name)
         }
         .onAppear { extras = model.env.logStore.extras(of: main.name) }
+    }
+
+    /// 主檔：有呼吸器數值（v53 以前的紀錄）叫「主紀錄」，否則「血氧／插座」。
+    static func mainTitle(_ s: LogStore.Summary) -> String {
+        s.hasCpap == false ? "血氧／插座" : "主紀錄"
+    }
+
+    /// 附檔：檔名尾端的代號對到目前清單的名字 → 存檔時的名字 →「呼吸器 <代號>」。
+    static func extraTitle(_ s: LogStore.Summary, machines: CpapMachines) -> String {
+        let tag = String(s.name.dropFirst(NightFileName.base(of: s.name).count + 1))
+        if let m = machines.list.first(where: { $0.tag == tag }), !m.name.isEmpty { return m.name }
+        if let n = s.machineName, !n.isEmpty { return n }
+        return "呼吸器 \(tag)"
     }
 }

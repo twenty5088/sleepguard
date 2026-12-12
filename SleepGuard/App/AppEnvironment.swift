@@ -20,6 +20,7 @@ struct AppEnvironment {
     let logStore: LogStore
     let credentials: CredentialStore
     let uploader: NightUploading
+    let folderWriter: NightFolderWriting
     let uploadStore: UploadStore
     let activeNight: ActiveNightStore
 
@@ -46,16 +47,19 @@ struct AppEnvironment {
                 let ring = variant != "plugOnly"
                 let start = Date().timeIntervalSince1970 - 3 * 3600
                 let seeded = LogStore(folderName: "uitest-nights")
-                seeded.save(FakeNight.make(startedAt: start, ring: ring, cpap: variant.hasPrefix("cpap")), endedAt: start + 7200, retention: 14)
-                // `-seedNight cpapMulti`：同一晚再加一份只記錄的呼吸器紀錄（Kevin）。
+                // `-seedNight cpap`：舊版（v53 以前）主檔含呼吸器數值；`cpapMulti`：新版，主檔只有血氧＋插座，兒子、Kevin 各一份附檔。
+                seeded.save(FakeNight.make(startedAt: start, ring: ring, cpap: variant == "cpap"), endedAt: start + 7200, retention: 14)
                 if variant == "cpapMulti" {
-                    var extra = NightLog(startedAt: start)
-                    for i in stride(from: 0, to: 7200, by: 2) {
-                        extra.append(cpap: CpapSample(maskPressure: 7, leak: 0.2, respRate: 15, tidalVolume: 0.5, minuteVent: 7),
-                                     at: start + Double(i))
+                    for (id, name, ble) in [("00000000-0000-0000-0000-000000000001", "兒子", "ResMed 111111"),
+                                            ("00000000-0000-0000-0000-000000000002", "Kevin", "ResMed 222222")] {
+                        var extra = NightLog(startedAt: start)
+                        for i in stride(from: 0, to: 7200, by: 2) {
+                            extra.append(cpap: CpapSample(maskPressure: 7, leak: 0.2, respRate: 15, tidalVolume: 0.5, minuteVent: 7),
+                                         at: start + Double(i))
+                        }
+                        seeded.save(extra, endedAt: start + 7200, retention: 14,
+                                    machine: CpapMachine(id: id, name: name, bleName: ble))
                     }
-                    seeded.save(extra, endedAt: start + 7200, retention: 14,
-                                machine: CpapMachine(id: "00000000-0000-0000-0000-000000000002", name: "Kevin", bleName: "ResMed 222222"))
                 }
             }
             let logStore = LogStore(folderName: "uitest-nights")
@@ -103,6 +107,7 @@ struct AppEnvironment {
                 logStore: logStore,
                 credentials: CredentialStore(),
                 uploader: FakeUploader(),
+                folderWriter: FakeFolderWriter(broken: arguments.contains("-uploadFolderBroken")),
                 uploadStore: UploadStore(defaults: defaults),
                 activeNight: ActiveNightStore(defaults: defaults)
             )
@@ -132,6 +137,7 @@ struct AppEnvironment {
             logStore: LogStore(folderName: "nights"),
             credentials: credentials,
             uploader: DriveUploader(),
+            folderWriter: FolderWriter(defaults: defaults),
             uploadStore: UploadStore(defaults: defaults),
             activeNight: ActiveNightStore(defaults: defaults)
         )
