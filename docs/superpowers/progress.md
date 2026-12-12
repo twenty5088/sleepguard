@@ -1,8 +1,8 @@
 # SleepGuard 進度斷點
 
-- status: IN_PROGRESS
-- last_active: 2026-12-12T21:32:03+08:00
-- current: 三台呼吸器分開紀錄。Task 1、2 綠燈；Task 3（App 多台）已寫完並推 iOS CI，等結果；之後整體審查、出 ipa。
+- status: DONE
+- last_active: 2026-12-12T22:00:00+08:00
+- current: 三台呼吸器分開紀錄完成：ios #53 core 188／ui 16／0 警告，gs 10/10，dist/SleepGuard-v53.ipa。待 Kevin 真機測試（先 Kevin 那台）；Apps Script 檔名規則已放寬，部署時用新範本。
 - plan: docs/superpowers/plans/2026-12-12-cpap-multi.md
 - spec: docs/superpowers/specs/2026-12-12-cpap-multi-design.md
 - 前一案（呼吸器藍牙單台）：DONE，ios #48，plan 2026-12-12-cpap-ble.md
@@ -64,4 +64,4 @@ Task 2: complete (gs 10/10)
 - Final: minor (deferred): M3 清單已滿仍顯示配對成功（設定頁已先擋）
 - Final: minor (deferred): M4 舊紀錄的主紀錄分頁用「現在」警報機器的名字
 - Final: minor (deferred): M5 主檔 json 寫入失敗時附檔不會被刪
-
+- Final: fixed I1 — testAlarmMachineUploadOffKeepsNightLocal RED(#52)→GREEN(#53)，suite core 188/188、ui 16/16
