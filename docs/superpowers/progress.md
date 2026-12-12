@@ -1,10 +1,11 @@
 # SleepGuard 進度斷點
 
-- status: DONE
-- last_active: 2026-12-12T17:35:00+08:00
-- current: 呼吸器藍牙（AirCurve 11）完成：ios #48 core 179／ui 11／0 警告，dist/SleepGuard-v48.ipa。真機配對與數值單位校正待 Kevin。
-- plan: docs/superpowers/plans/2026-12-12-cpap-ble.md
-- spec: docs/superpowers/specs/2026-12-12-cpap-ble-design.md
+- status: IN_PROGRESS
+- last_active: 2026-12-12T21:30:00+08:00
+- current: 三台呼吸器分開紀錄。Task 1（Core CpapMachines／NightFileName）與 Task 2（Apps Script 檔名）紅燈測試已寫，下一步實作到綠燈，再做 Task 3（App 多台）。
+- plan: docs/superpowers/plans/2026-12-12-cpap-multi.md
+- spec: docs/superpowers/specs/2026-12-12-cpap-multi-design.md
+- 前一案（呼吸器藍牙單台）：DONE，ios #48，plan 2026-12-12-cpap-ble.md
 
 ## 完成紀錄
 - Task 1: complete（smoke 1）
@@ -46,3 +47,6 @@
   - Final: minor (deferred): 背景掃描用 withServices:nil，retrievePeripherals 找不到時鎖屏下掃不到；待真機確認機器是否廣播 FD56。
   - Final: Ruling(審查無法判斷): SRP 細節、StreamData 格式、單位、HeartBeat 是否需回覆——都只能真機驗證，已列入 Kevin 測試步驟。
 - iOS CI 第一次失敗：CBUUID 靜態常數在 Swift 6 不是 Sendable → As11Gatt 加 @MainActor（a 修正）。ios #48 綠：core 179、ui 11、0 警告。
+
+## 三台呼吸器（2026-12-12-cpap-multi）
+- Ruling: Task 1、2 的紅燈一起跑（Core 在雲端、gs 在本機），省一次 CI。

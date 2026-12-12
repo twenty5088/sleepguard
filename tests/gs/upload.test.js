@@ -72,7 +72,9 @@ test('bad action', () => {
 
 test('rejects bad names', () => {
   const { post, records } = load();
-  for (const name of ['../x.csv', '20261211-0302.txt', '2026121-0302.csv', '20261211-0302.csv/../a.csv']) {
+  for (const name of ['../x.csv', '20261211-0302.txt', '2026121-0302.csv', '20261211-0302.csv/../a.csv',
+                      '20261211-0302-ABC.csv', '20261211-0302-.csv', '20261211-0302-1234567890123.csv',
+                      '20261211-0302-79/../x.csv']) {
     assert.deepStrictEqual(post({ key: 'k', action: 'upload', name, data: b64(csv) }), { ok: false, error: 'bad name' }, name);
   }
   assert.ok(!records() || records().files.length === 0);
@@ -88,6 +90,14 @@ test('upload creates folders and file with decoded content', () => {
   assert.strictEqual(files[0].name, '20261211-0302.csv');
   assert.strictEqual(files[0].mime, 'text/csv');
   assert.strictEqual(files[0].text, csv);
+});
+
+test('per-machine file name (night base + machine tag) is accepted', () => {
+  const { post, records } = load();
+  for (const name of ['20261211-0302-791518.csv', '20261211-0302-3c2ef5f7.csv']) {
+    assert.strictEqual(post({ key: 'k', action: 'upload', name, data: b64(csv) }).ok, true, name);
+  }
+  assert.deepStrictEqual(records().files.map((f) => f.name).sort(), ['20261211-0302-3c2ef5f7.csv', '20261211-0302-791518.csv']);
 });
 
 test('second upload updates the same file in place (nothing goes to trash)', () => {
