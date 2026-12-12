@@ -10,7 +10,7 @@
 const KEY = '__KEY__';
 const ROOT_NAME = '睡眠守護';
 const SUB_NAME = '紀錄';
-const NAME_RE = /^\d{8}-\d{4}\.csv$/;
+const NAME_RE = /^\d{8}-\d{4}(-[0-9a-z]{1,12})?\.csv$/;
 
 function doPost(e) {
   let req;
