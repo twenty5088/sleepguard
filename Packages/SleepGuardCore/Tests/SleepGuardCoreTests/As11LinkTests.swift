@@ -9,6 +9,7 @@ private struct FakeMachine {
     var rejectProof = false
     var badServerProof = false
     var rejectSession = false
+    var rejectStream = false
     private(set) var methods: [String] = []
     private(set) var plaintextMethods: [String] = []
 
@@ -87,6 +88,9 @@ private struct FakeMachine {
             sessionKey = As11Cipher.sessionKey(masterKey: c.key, nonce: nonce)
             return plain(id, result: [:])
         case "StartStream":
+            if rejectStream {
+                return encrypted(["jsonrpc": "1.0", "id": id, "error": ["code": -32000, "message": "Busy"]])
+            }
             let stream: [String: Any] = ["jsonrpc": "1.0", "method": "StreamData",
                                          "params": ["data": [["_MKF": [8.0, 8.5]], ["_LKF": [0.1, 0.2]]],
                                                     "intervalMs": 2000, "startTime": "2026-12-12T00:00:00Z"]]
@@ -164,8 +168,9 @@ final class As11LinkTests: XCTestCase {
         out = link.submitPasskey(" 4821 ")
         XCTAssertEqual(out.send.count, 1)
         out = link.receive(machine.handle(out.send))
-        XCTAssertNotNil(out.paired)
+        XCTAssertNil(out.paired, "要等加密通道真的通了才存配對")
         out = link.receive(machine.handle(out.send))
+        XCTAssertNotNil(out.paired)
         XCTAssertEqual(link.phase, .streaming)
         XCTAssertEqual(out.samples.count, 2)
         // 不是等待密碼時送密碼不做事。
@@ -193,6 +198,16 @@ final class As11LinkTests: XCTestCase {
         XCTAssertTrue(msg.contains("配對碼"))
         XCTAssertNil(r.paired)
         XCTAssertFalse(machine.methods.contains("StartStream"))
+    }
+
+    /// 審查 I5：加密通道沒通（StartStream 失敗）就不存配對，免得把錯的金鑰當成已配對。
+    func testPairingNotSavedUntilEncryptedReplyArrives() {
+        var machine = FakeMachine(passkey: "4821")
+        machine.rejectStream = true
+        var link = As11Link(credentials: nil, passkey: "4821")
+        let r = run(&link, &machine)
+        guard case .failed = link.phase else { return XCTFail("應失敗") }
+        XCTAssertNil(r.paired)
     }
 
     func testBadServerProofFails() {

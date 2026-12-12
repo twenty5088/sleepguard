@@ -24,10 +24,65 @@ final class CpapDetectorTests: XCTestCase {
         _ = feed(&d, cs(8), from: 0, to: 10)
         XCTAssertEqual(feed(&d, cs(8, leak: 1.5), from: 12, to: 26), .running)
         XCTAssertEqual(feed(&d, cs(8, leak: 1.5), from: 28, to: 28), .leaking)
-        XCTAssertEqual(feed(&d, cs(8, leak: 0.2), from: 30, to: 30), .running)
+        // 恢復要漏氣低於門檻 8 成、持續 10 秒（審查 I2：避免一呼一吸就宣告恢復）。
+        XCTAssertEqual(feed(&d, cs(8, leak: 0.2), from: 30, to: 38), .leaking)
+        XCTAssertEqual(feed(&d, cs(8, leak: 0.2), from: 40, to: 40), .running)
         // 漏氣沒有數值時維持原判斷。
-        _ = feed(&d, cs(8, leak: 1.5), from: 32, to: 48)
-        XCTAssertEqual(feed(&d, cs(8, leak: nil), from: 50, to: 50), .leaking)
+        _ = feed(&d, cs(8, leak: 1.5), from: 42, to: 58)
+        XCTAssertEqual(feed(&d, cs(8, leak: nil), from: 60, to: 60), .leaking)
+    }
+
+    /// 審查 I2：漏氣在門檻 8 成～門檻之間來回，不算恢復、也不重新計時。
+    func testLeakRecoveryHasHysteresis() {
+        var d = CpapDetector(settings: AlarmSettings(), startedAt: 0)
+        _ = feed(&d, cs(8), from: 0, to: 10)
+        XCTAssertEqual(feed(&d, cs(8, leak: 1.5), from: 12, to: 28), .leaking)
+        for t in stride(from: 30, through: 90, by: 4) {
+            XCTAssertEqual(d.feed(cs(8, leak: 0.9), at: Double(t)), .leaking)
+            XCTAssertEqual(d.feed(cs(8, leak: 0.5), at: Double(t + 2)), .leaking)
+        }
+    }
+
+    /// 審查 I3：資料中斷超過 10 秒後，各計時重來（兩筆零星漏氣不能湊成警報）。
+    func testGapResetsTimers() {
+        var d = CpapDetector(settings: AlarmSettings(), startedAt: 0)
+        _ = feed(&d, cs(8), from: 0, to: 10)
+        XCTAssertEqual(d.feed(cs(8, leak: 1.5), at: 12), .running)
+        XCTAssertEqual(d.feed(cs(8, leak: 1.5), at: 40), .running)
+        XCTAssertEqual(feed(&d, cs(8, leak: 1.5), from: 42, to: 54), .running)
+        XCTAssertEqual(d.feed(cs(8, leak: 1.5), at: 56), .leaking)
+        // 送氣判定也一樣：中斷後重新累積 10 秒。
+        var e = CpapDetector(settings: AlarmSettings(), startedAt: 0)
+        _ = e.feed(cs(8), at: 0)
+        XCTAssertEqual(e.feed(cs(8), at: 30), .unknown)
+        XCTAssertEqual(e.feed(cs(8), at: 40), .running)
+    }
+
+    /// 審查 C1：送氣中突然完全沒資料（停機後機器不再傳、或連線斷掉）30 秒，算停止治療。
+    func testSilenceWhileRunningCountsAsStopped() {
+        var d = CpapDetector(settings: AlarmSettings(), startedAt: 0)
+        _ = feed(&d, cs(8), from: 0, to: 20)
+        XCTAssertEqual(d.check(at: 49), .running)
+        XCTAssertEqual(d.check(at: 50), .stopped)
+        XCTAssertEqual(d.check(at: 80), .unreachable)
+        // 資料回來：維持停止，直到重新送氣 10 秒。
+        XCTAssertEqual(d.feed(cs(8), at: 82), .stopped)
+        XCTAssertEqual(feed(&d, cs(8), from: 84, to: 92), .running)
+        // 還沒開始送氣時沒資料：不算停止（只會斷線）。
+        var e = CpapDetector(settings: AlarmSettings(), startedAt: 0)
+        XCTAssertEqual(e.check(at: 59), .unknown)
+    }
+
+    /// 審查 M7：極端或非數值不能讓 App 當掉，一律當作沒有數值。
+    func testExtremeValuesBecomeNil() {
+        let s = CpapStream.samples(fromParams: ["data": [["_MKF": [3.4e38]], ["_LKF": [-1e300]], ["_RR2": [14]]]])
+        XCTAssertEqual(s.count, 1)
+        XCTAssertNil(s[0].sample.maskPressure)
+        XCTAssertNil(s[0].sample.leak)
+        XCTAssertEqual(s[0].sample.respRate, 14)
+        XCTAssertNil(As11Message.parse(Array(#"{"jsonrpc":"2.0","id":1e300,"result":{}}"#.utf8)).flatMap { m -> Int? in
+            if case .response(let id, _, _) = m { return id } else { return nil }
+        })
     }
 
     func testLeakBeforeRunningIsIgnored() {
@@ -54,7 +109,9 @@ final class CpapDetectorTests: XCTestCase {
         _ = feed(&d, cs(8), from: 63, to: 71)
         XCTAssertEqual(d.check(at: 100), .running)
         XCTAssertEqual(d.check(at: 131), .unreachable)
-        XCTAssertEqual(d.feed(cs(8), at: 132), .running)
+        // 送氣中斷線 60 秒：先判定停止（審查 C1），資料回來後重新送氣 10 秒才算送氣中。
+        XCTAssertEqual(d.feed(cs(8), at: 132), .stopped)
+        XCTAssertEqual(feed(&d, cs(8), from: 134, to: 142), .running)
     }
 }
 
@@ -98,7 +155,7 @@ final class CpapAlarmTests: XCTestCase {
         XCTAssertTrue(titles(out).contains("面罩大量漏氣（可能拔面罩）"))
         XCTAssertTrue(out.contains(.startAlarmSound(.urgent)))
         XCTAssertEqual(m.snapshot.ringing, [.cpapMaskOff])
-        let back = run(&m, cs(8, leak: 0.2), from: 92, to: 94)
+        let back = run(&m, cs(8, leak: 0.2), from: 92, to: 104)
         XCTAssertTrue(titles(back).contains("已恢復：面罩大量漏氣（可能拔面罩）"))
     }
 
@@ -124,6 +181,17 @@ final class CpapAlarmTests: XCTestCase {
         let back = run(&m, cs(8), from: 132, to: 144)
         XCTAssertTrue(titles(back).contains("已恢復：呼吸器藍牙斷線"))
         XCTAssertTrue(titles(back).contains("已恢復：呼吸器尚未開始送氣"))
+    }
+
+    /// 審查 C1：送氣中資料完全中斷，要發緊急「停止治療」警報，不能只有斷線的一般警報。
+    func testSilenceDuringTherapyRaisesUrgentStop() {
+        var m = MonitorSession(settings: settings())
+        m.start(at: 0)
+        _ = run(&m, cs(8), from: 0, to: 70)
+        var out: [MonitorAction] = []
+        for t in 71...110 { out += m.tick(at: Double(t)) }
+        XCTAssertTrue(titles(out).contains("呼吸器停止治療（可能拔面罩）"))
+        XCTAssertTrue(out.contains(.startAlarmSound(.urgent)))
     }
 
     func testCpapIgnoredWhenDisabled() {

@@ -85,6 +85,12 @@ public enum CpapStream {
         return true
     }
 
+    /// 非數值、無限大或大得不合理（例如代表「無效」的 3.4e38）一律當作沒有數值，避免後面換算整數時當掉。
+    static func sane(_ v: Double?) -> Double? {
+        guard let v, v.isFinite, abs(v) < 1e6 else { return nil }
+        return v
+    }
+
     /// 解析 StreamData 的 params：`{"data":[{"名稱":[值…]},…],"intervalMs":2000,…}`。
     public static func samples(fromParams p: [String: Any]) -> [CpapStreamSample] {
         guard let data = p["data"] as? [Any] else { return [] }
@@ -101,7 +107,7 @@ public enum CpapStream {
         let intervalMs = p["intervalMs"].flatMap { As11Message.number($0) } ?? Double(sampleIntervalMs)
         return (0..<n).map { i in
             var s = CpapSample()
-            for c in columns where i < c.values.count { _ = set(&s, name: c.name, value: c.values[i]) }
+            for c in columns where i < c.values.count { _ = set(&s, name: c.name, value: sane(c.values[i])) }
             return CpapStreamSample(ageSeconds: Double(n - 1 - i) * intervalMs / 1000, sample: s)
         }
     }
@@ -123,9 +129,11 @@ public enum CpapState: String, Equatable, Sendable {
 
 /// 從呼吸器數值推定治療狀態（設計文件「判斷規則」）。
 /// - 送氣中：面罩壓 ≥ cpapRunPressure 連續 cpapRunSeconds。
-/// - 大量漏氣：送氣中且漏氣 ≥ cpapLeakHigh 連續 cpapLeakSeconds；漏氣降回門檻下即回到送氣中。
-/// - 已停止：之前送氣中，面罩壓 < cpapStopPressure 或沒有數值，連續 cpapStopSeconds（兩門檻之間維持原狀）。
-/// - 斷線：連續 cpapLostSeconds 沒有資料；之後收到資料就回到原判斷、計時重來。
+/// - 大量漏氣：送氣中且漏氣 ≥ cpapLeakHigh 連續 cpapLeakSeconds；漏氣低於門檻 8 成連續 10 秒才回到送氣中。
+/// - 已停止：之前送氣中，面罩壓 < cpapStopPressure 或沒有數值，連續 cpapStopSeconds（兩門檻之間維持原狀）；
+///   或送氣中完全收不到資料 2 × cpapStopSeconds（停機後機器可能不再傳）。
+/// - 斷線：連續 cpapLostSeconds 沒有資料；之後收到資料就回到原判斷。
+/// - 資料中斷超過 10 秒，各計時重來。
 public struct CpapDetector: Sendable {
     let settings: AlarmSettings
     let startedAt: Double
@@ -135,6 +143,10 @@ public struct CpapDetector: Sendable {
     private var highSince: Double?
     private var lowSince: Double?
     private var leakSince: Double?
+    private var leakLowSince: Double?
+    static let gapSeconds: Double = 10
+    static let leakRecoverSeconds: Double = 10
+    static let leakRecoverRatio = 0.8
 
     public init(settings: AlarmSettings, startedAt: Double) {
         self.settings = settings
@@ -146,6 +158,7 @@ public struct CpapDetector: Sendable {
     @discardableResult
     public mutating func feed(_ sample: CpapSample, at t: Double) -> CpapState {
         let s = settings
+        if let last = lastDataAt, t - last > Self.gapSeconds { resetTimers() }
         lastDataAt = t
         unreachable = false
         let delivering = known == .running || known == .leaking
@@ -174,25 +187,45 @@ public struct CpapDetector: Sendable {
         }
         if known == .running || known == .leaking, let leak = sample.leak {
             if leak >= s.cpapLeakHigh {
+                leakLowSince = nil
                 let since = leakSince ?? t
                 leakSince = since
                 if t - since >= s.cpapLeakSeconds { known = .leaking }
             } else {
                 leakSince = nil
-                known = .running
+                if known == .leaking, leak < s.cpapLeakHigh * Self.leakRecoverRatio {
+                    let since = leakLowSince ?? t
+                    leakLowSince = since
+                    if t - since >= Self.leakRecoverSeconds {
+                        known = .running
+                        leakLowSince = nil
+                    }
+                } else {
+                    leakLowSince = nil
+                }
             }
         }
         return state
     }
 
+    private mutating func resetTimers() {
+        highSince = nil
+        lowSince = nil
+        leakSince = nil
+        leakLowSince = nil
+    }
+
     /// 每秒呼叫：判斷是否太久沒收到資料。
     @discardableResult
     public mutating func check(at t: Double) -> CpapState {
-        if !unreachable, t - (lastDataAt ?? startedAt) >= settings.cpapLostSeconds {
+        let silent = t - (lastDataAt ?? startedAt)
+        if known == .running || known == .leaking, lastDataAt != nil, silent >= 2 * settings.cpapStopSeconds {
+            known = .stopped
+            resetTimers()
+        }
+        if !unreachable, silent >= settings.cpapLostSeconds {
             unreachable = true
-            highSince = nil
-            lowSince = nil
-            leakSince = nil
+            resetTimers()
         }
         return state
     }

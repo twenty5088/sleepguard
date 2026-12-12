@@ -307,7 +307,8 @@ public enum As11Message {
         if let m = o["method"] as? String {
             return .notification(method: m, params: o["params"] as? [String: Any])
         }
-        guard let raw = o["id"], let id = number(raw).map({ Int($0) }) ?? (raw as? String).flatMap({ Int($0) }) else { return nil }
+        guard let raw = o["id"], let id = number(raw).flatMap({ Int(exactly: $0) }) ?? (raw as? String).flatMap({ Int($0) })
+        else { return nil }
         var err: String?
         if let e = o["error"], !(e is NSNull) {
             if let d = e as? [String: Any] {

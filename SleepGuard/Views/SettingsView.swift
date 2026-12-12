@@ -59,7 +59,7 @@ struct SettingsView: View {
                             value: $model.settings.cpapLeakHigh, in: 0.3...2.0, step: 0.1)
                     Stepper("漏氣持續 \(Int(model.settings.cpapLeakSeconds)) 秒", value: $model.settings.cpapLeakSeconds, in: 5...120, step: 5)
                     Stepper("停止送氣：面罩壓 < \(fmt(model.settings.cpapStopPressure)) cmH2O",
-                            value: $model.settings.cpapStopPressure, in: 1...4, step: 0.5)
+                            value: $model.settings.cpapStopPressure, in: 1...2.5, step: 0.5)
                     Stepper("停止持續 \(Int(model.settings.cpapStopSeconds)) 秒", value: $model.settings.cpapStopSeconds, in: 5...120, step: 5)
                     Stepper("斷線 \(Int(model.settings.cpapLostSeconds)) 秒才警報", value: $model.settings.cpapLostSeconds, in: 20...300, step: 10)
                 } header: { Text("呼吸器（藍牙數值）") } footer: {

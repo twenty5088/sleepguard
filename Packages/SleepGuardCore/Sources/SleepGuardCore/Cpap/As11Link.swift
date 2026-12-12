@@ -40,6 +40,8 @@ public struct As11Link: Sendable {
     private let privateKey: [UInt8]?
     private var srp: As11SRP.Client?
     private var srpResult: As11SRP.Result?
+    /// 剛配對的資料：等 StartStream 的加密回應解得開（證明金鑰正確）才交給呼叫端儲存。
+    private var unconfirmed: As11Credentials?
     private var resumeNonce: [UInt8]?
     private var sessionKey: [UInt8]?
     private var assembler = FigAssembler()
@@ -59,6 +61,7 @@ public struct As11Link: Sendable {
         var out = Output()
         assembler = FigAssembler()
         sessionKey = nil
+        unconfirmed = nil
         pending = [:]
         if pair {
             phase = .pairing
@@ -156,7 +159,7 @@ public struct As11Link: Sendable {
             }
             let c = As11Credentials(clientId: clientId, key: res.K)
             credentials = c
-            out.paired = c
+            unconfirmed = c
             sessionKey = As11Cipher.sessionKey(masterKey: res.K, nonce: nonce)
             startStream(&out)
         case .requestSession:
@@ -173,6 +176,10 @@ public struct As11Link: Sendable {
             startStream(&out)
         case .startStream:
             phase = .streaming
+            if let c = unconfirmed {
+                out.paired = c
+                unconfirmed = nil
+            }
         case .getVersion, .getDateTime, .get:
             break
         }

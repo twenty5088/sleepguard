@@ -35,8 +35,13 @@ final class CpapClient: NSObject, CpapSource {
     private var writeQueue: [Data] = []
     private var link = As11Link(credentials: nil)
     private var running = false
-    /// 配對失效時不再自動重連（避免一直對機器送 RequestSession）。
+    /// 配對確定失效時不再自動重連（避免整晚對機器送 RequestSession）。
     private var blocked = false
+    /// 連續驗證失敗次數：偶發錯誤會重試，連續 3 次才認定配對失效（審查 I6）。
+    private var authFailures = 0
+    /// 連線失敗的連續次數，用來拉長重試間隔（審查 I4）。
+    private var connectFailures = 0
+    private var retryTask: Task<Void, Never>?
     private var connectedAt: Date?
     private var lastDataAt: Date?
     private var watchTask: Task<Void, Never>?
@@ -49,6 +54,8 @@ final class CpapClient: NSObject, CpapSource {
     func start() {
         running = true
         blocked = false
+        authFailures = 0
+        connectFailures = 0
         if mode == .monitor, store.load() == nil {
             statusText = "尚未配對（設定 → 呼吸器藍牙）"
             blocked = true
@@ -70,6 +77,7 @@ final class CpapClient: NSObject, CpapSource {
     func stop() {
         running = false
         watchTask?.cancel(); watchTask = nil
+        retryTask?.cancel(); retryTask = nil
         central?.stopScan()
         if let p = peripheral { central?.cancelPeripheralConnection(p) }
         peripheral = nil
@@ -111,35 +119,59 @@ final class CpapClient: NSObject, CpapSource {
         peripheral = p
         p.delegate = self
         statusText = "連線中"
-        connectedAt = Date()
+        connectedAt = nil
         central?.connect(p, options: nil)
     }
 
     /// 每 5 秒：握手卡住 40 秒或串流中 30 秒沒資料，就斷線重連（監控模式）。
     private func watch() {
-        guard running, mode == .monitor, !blocked, let p = peripheral, p.state == .connected else { return }
+        guard running, !blocked, let p = peripheral, p.state == .connected else { return }
         let now = Date()
-        let stuck = link.phase != .streaming && now.timeIntervalSince(connectedAt ?? now) > 40
-        let silent = link.phase == .streaming && now.timeIntervalSince(lastDataAt ?? now) > 30
+        // 等使用者輸入配對碼時不算卡住。
+        let stuck = link.phase != .streaming && link.phase != .awaitingPasskey
+            && now.timeIntervalSince(connectedAt ?? now) > 40
+        let silent = mode == .monitor && link.phase == .streaming && now.timeIntervalSince(lastDataAt ?? now) > 30
         if stuck || silent {
             statusText = stuck ? "呼吸器沒有回應，重新連線" : "呼吸器停止傳送數值，重新連線"
             central?.cancelPeripheralConnection(p)
         }
     }
 
-    private func handleDisconnect() {
+    /// failed＝連線請求被拒（不是連上後斷線）：要等一下再試，不能立刻重連。
+    private func handleDisconnect(error: Error?, failed: Bool) {
         txChar = nil
         writeQueue = []
+        connectedAt = nil
+        let lastPhase = link.phase
+        link = As11Link(credentials: nil)
         guard running, let p = peripheral else { return }
-        if case .failed(let msg) = link.phase {
+        if (error as? CBError)?.code == .peerRemovedPairingInformation {
+            // 手機與機器的藍牙綁定被移除（例如 myAir 重新配對）：重試沒用，要重新配對。
+            blocked = true
+            statusText = "呼吸器已和別的裝置配對，請到設定重新配對"
+        } else if case .failed(let msg) = lastPhase {
             statusText = msg
         } else {
             statusText = "斷線，重新連線中"
         }
-        guard !blocked, mode == .monitor else { return }
-        connectedAt = Date()
-        // iOS 的連線請求不會逾時：機器回到範圍內就會自動連上（背景也可以）。
-        central?.connect(p, options: nil)
+        if case .pair = mode {
+            onPhase?(.failed(blocked ? statusText : "連線中斷，請重新搜尋"))
+            return
+        }
+        guard !blocked else { return }
+        if failed {
+            connectFailures += 1
+            let delay = min(120.0, 5 * pow(2, Double(min(connectFailures - 1, 5))))
+            retryTask?.cancel()
+            retryTask = Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .seconds(delay))
+                guard let self, !Task.isCancelled, self.running, !self.blocked, let p = self.peripheral else { return }
+                self.central?.connect(p, options: nil)
+            }
+        } else {
+            // iOS 的連線請求不會逾時：機器回到範圍內就會自動連上（背景也可以）。
+            central?.connect(p, options: nil)
+        }
     }
 
     // MARK: - 握手與資料
@@ -163,7 +195,19 @@ final class CpapClient: NSObject, CpapSource {
             lastDataAt = Date()
             for s in out.samples { onSample?(s.sample) }
         }
-        if out.needsPairing, mode == .monitor { blocked = true }
+        if link.phase == .streaming {
+            authFailures = 0
+            connectFailures = 0
+        }
+        if out.needsPairing, mode == .monitor {
+            authFailures += 1
+            if authFailures >= 3 {
+                blocked = true
+            } else if let p = peripheral {
+                // 偶發的驗證錯誤：斷線後等重連再試一次。
+                central?.cancelPeripheralConnection(p)
+            }
+        }
         statusText = Self.text(link.phase, last: out.samples.last?.sample)
         onPhase?(link.phase)
     }
@@ -227,15 +271,16 @@ extension CpapClient: @preconcurrency CBCentralManagerDelegate {
 
     func centralManager(_ central: CBCentralManager, didConnect peripheral: CBPeripheral) {
         statusText = "已連線，讀取服務中"
+        connectedAt = Date()
         peripheral.discoverServices([As11Gatt.service])
     }
 
     func centralManager(_ central: CBCentralManager, didFailToConnect peripheral: CBPeripheral, error: Error?) {
-        handleDisconnect()
+        handleDisconnect(error: error, failed: true)
     }
 
     func centralManager(_ central: CBCentralManager, didDisconnectPeripheral peripheral: CBPeripheral, error: Error?) {
-        handleDisconnect()
+        handleDisconnect(error: error, failed: false)
     }
 }
 
