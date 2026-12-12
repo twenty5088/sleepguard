@@ -22,7 +22,13 @@ final class FakeDriver {
     private var users = 0
     weak var ring: FakeRing?
     weak var plug: FakePlug?
-    weak var cpap: FakeCpap?
+    /// 可同時有多台假呼吸器（三台版 UI 測試），每台都收到同一份腳本數值。
+    private var cpaps: [() -> FakeCpap?] = []
+
+    func register(_ c: FakeCpap) {
+        cpaps = cpaps.filter { $0() != nil && $0() !== c }
+        cpaps.append { [weak c] in c }
+    }
 
     init(steps: [FakeStep], clock: AppClock) {
         self.steps = steps
@@ -58,7 +64,7 @@ final class FakeDriver {
             case .ring(let r): ring?.deliver(r)
             case .ringLost: ring?.lost()
             case .watts(let w): plug?.deliver(w)
-            case .cpap(let c): cpap?.deliver(c)
+            case .cpap(let c): for get in cpaps { get()?.deliver(c) }
             }
             index += 1
         }
@@ -115,7 +121,7 @@ final class FakeCpap: CpapSource {
 
     init(driver: FakeDriver) { self.driver = driver }
 
-    func start() { driver.cpap = self; driver.attach() }
+    func start() { driver.register(self); driver.attach() }
     func stop() { driver.detach() }
     func deliver(_ s: CpapSample) {
         statusText = "已連線：\(s.displayText)"

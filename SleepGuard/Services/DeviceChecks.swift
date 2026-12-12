@@ -35,10 +35,16 @@ final class DeviceChecks: DeviceChecking {
                                        detail: ok ? "IP 與 Tapo 帳密已填" : "尚未填 IP 或帳密：插座無法監控，會出現「插座連不上」警報", ok: ok))
         }
         if settings.cpapEnabled {
-            let ok = cpapStore.isPaired
+            let paired = cpapStore.paired
+            let alarm = paired.first { $0.alarms }
+            let names = paired.map { $0.alarms ? "\($0.name)（警報）" : $0.name }.joined(separator: "、")
             items.append(PreflightItem(id: "cpappair", title: "呼吸器藍牙已配對",
-                                       detail: ok ? "\(cpapStore.deviceName ?? "ResMed")（myAir App 要保持解除配對）"
-                                                  : "尚未配對：呼吸器無法監控，會出現「呼吸器藍牙斷線」警報", ok: ok))
+                                       detail: paired.isEmpty ? "尚未配對任何呼吸器：設定 → 呼吸器藍牙"
+                                           : "\(names)（myAir App 要保持解除配對）", ok: !paired.isEmpty))
+            if !paired.isEmpty, alarm == nil {
+                items.append(PreflightItem(id: "cpapalarm", title: "有一台呼吸器負責警報",
+                                           detail: "目前每台都只記錄，呼吸器不會響任何警報", ok: nil))
+            }
         }
         if let days = Self.daysUntilProfileExpiry() {
             items.append(PreflightItem(id: "profile", title: "App 簽章有效",

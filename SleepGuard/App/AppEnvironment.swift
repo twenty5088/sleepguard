@@ -10,7 +10,7 @@ struct AppEnvironment {
     let tickInterval: Duration
     let makeRing: () -> RingSource
     let makePlug: (AlarmSettings) -> PlugSource?
-    let makeCpap: () -> CpapSource
+    let makeCpap: (CpapMachine) -> CpapSource
     let cpapStore: CpapPairingStore
     let alarm: AlarmOutput
     let keepAlive: KeepAliveControl
@@ -45,18 +45,44 @@ struct AppEnvironment {
                 let variant = i + 1 < arguments.count ? arguments[i + 1] : ""
                 let ring = variant != "plugOnly"
                 let start = Date().timeIntervalSince1970 - 3 * 3600
-                LogStore(folderName: "uitest-nights")
-                    .save(FakeNight.make(startedAt: start, ring: ring, cpap: variant == "cpap"), endedAt: start + 7200, retention: 14)
+                let seeded = LogStore(folderName: "uitest-nights")
+                seeded.save(FakeNight.make(startedAt: start, ring: ring, cpap: variant.hasPrefix("cpap")), endedAt: start + 7200, retention: 14)
+                // `-seedNight cpapMulti`：同一晚再加一份只記錄的呼吸器紀錄（Kevin）。
+                if variant == "cpapMulti" {
+                    var extra = NightLog(startedAt: start)
+                    for i in stride(from: 0, to: 7200, by: 2) {
+                        extra.append(cpap: CpapSample(maskPressure: 7, leak: 0.2, respRate: 15, tidalVolume: 0.5, minuteVent: 7),
+                                     at: start + Double(i))
+                    }
+                    seeded.save(extra, endedAt: start + 7200, retention: 14,
+                                machine: CpapMachine(id: "00000000-0000-0000-0000-000000000002", name: "Kevin", bleName: "ResMed 222222"))
+                }
             }
             let logStore = LogStore(folderName: "uitest-nights")
+            // `-cpap`：一台假呼吸器（兒子，警報）；再加 `-cpapExtra`：多一台只記錄的（Kevin）。
+            let cpapStore = CpapPairingStore(defaults: defaults)
+            var machines = CpapMachines()
+            if arguments.contains("-cpap") {
+                machines.upsert(id: "00000000-0000-0000-0000-000000000001", bleName: "ResMed 111111")
+                machines.rename("00000000-0000-0000-0000-000000000001", to: "兒子")
+                if arguments.contains("-cpapExtra") {
+                    machines.upsert(id: "00000000-0000-0000-0000-000000000002", bleName: "ResMed 222222")
+                    machines.rename("00000000-0000-0000-0000-000000000002", to: "Kevin")
+                }
+                // `-cpapNoAlarm`：每台都只記錄（呼吸器藍牙不應響任何警報）。
+                if arguments.contains("-cpapNoAlarm") {
+                    machines.setAlarms("00000000-0000-0000-0000-000000000001", on: false)
+                }
+            }
+            cpapStore.replaceForUITest(machines)
             return AppEnvironment(
                 isUITest: true,
                 clock: clock,
                 tickInterval: .milliseconds(100),
                 makeRing: { FakeRing(driver: driver) },
                 makePlug: { _ in FakePlug(driver: driver) },
-                makeCpap: { FakeCpap(driver: driver) },
-                cpapStore: CpapPairingStore(),
+                makeCpap: { _ in FakeCpap(driver: driver) },
+                cpapStore: cpapStore,
                 alarm: audio,
                 keepAlive: audio,
                 watchdog: NoopWatchdog(),
@@ -81,7 +107,10 @@ struct AppEnvironment {
                 guard let c = credentials.load(), c.isComplete else { return nil }
                 return TapoClient(host: c.host, email: c.email, password: c.password, pollSeconds: settings.plugPollSeconds)
             },
-            makeCpap: { CpapClient(store: cpapStore) },
+            makeCpap: { m in
+                // 清單裡的 id 都來自 CBPeripheral.identifier，一定是合法 UUID；萬一不是，用一個連不到的 id（只會顯示搜尋中）。
+                CpapClient(store: cpapStore, mode: .monitor(device: UUID(uuidString: m.id) ?? UUID()))
+            },
             cpapStore: cpapStore,
             alarm: player,
             keepAlive: player,

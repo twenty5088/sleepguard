@@ -85,6 +85,48 @@ final class SleepGuardUITests: XCTestCase {
         waitLabel(el(app, "alarmTitle"), contains: "面罩大量漏氣")
     }
 
+    /// 三台版：只記錄的呼吸器（Kevin）在監控頁有自己一列，負責警報的那台照常響。
+    @MainActor
+    func testRecordOnlyMachineShowsRowAlarmMachineStillAlarms() {
+        let app = launch("cpapLeak", extra: ["-cpap", "-cpapExtra"])
+        startMonitoring(app)
+        waitLabel(el(app, "cpapStatus"), contains: "送氣中")
+        waitLabel(el(app, "cpapRow"), contains: "送氣中")
+        XCTAssertTrue(app.staticTexts["Kevin（只記錄）"].exists)
+        XCTAssertTrue(el(app, "alarmOverlay").waitForExistence(timeout: 60))
+        waitLabel(el(app, "alarmTitle"), contains: "面罩大量漏氣")
+    }
+
+    /// 每台都只記錄：同樣大量漏氣，呼吸器藍牙不響任何警報。
+    @MainActor
+    func testRecordOnlyMachinesNeverAlarm() {
+        let app = launch("cpapLeak", extra: ["-cpap", "-cpapExtra", "-cpapNoAlarm"])
+        startMonitoring(app)
+        waitLabel(el(app, "cpapStatus"), contains: "只記錄")
+        waitLabel(el(app, "cpapRow"), contains: "送氣中")
+        XCTAssertEqual(app.descendants(matching: .any).matching(identifier: "cpapRow").count, 2)
+        // 漏氣從虛擬 120 秒開始、15 秒就會警報（約實際 14 秒）；等實際 30 秒都不能出現。
+        XCTAssertFalse(el(app, "alarmOverlay").waitForExistence(timeout: 30))
+    }
+
+    /// 紀錄頁：同一晚可以切換看 Kevin 的呼吸器紀錄。
+    @MainActor
+    func testNightSwitchesPerson() {
+        let app = launch("normal", extra: ["-seedNight", "cpapMulti", "-cpap"])
+        app.tabBars.buttons["紀錄"].tap()
+        XCTAssertTrue(app.staticTexts["另有：Kevin"].waitForExistence(timeout: 20))
+        XCTAssertEqual(app.buttons.matching(identifier: "nightRow").count, 1, "附檔不能變成另一晚")
+        app.buttons["nightRow"].firstMatch.tap()
+        XCTAssertTrue(el(app, "cpapSummary").waitForExistence(timeout: 20))
+        let kevin = app.buttons["Kevin"]
+        XCTAssertTrue(kevin.waitForExistence(timeout: 10))
+        kevin.tap()
+        XCTAssertTrue(el(app, "cpapCharts").waitForExistence(timeout: 20))
+        XCTAssertFalse(el(app, "nightChart").exists, "只記錄的人不顯示血氧圖")
+        app.buttons["兒子"].tap()
+        XCTAssertTrue(el(app, "nightChart").waitForExistence(timeout: 20))
+    }
+
     @MainActor
     func testCpapNightShowsSummary() {
         let app = launch("normal", extra: ["-seedNight", "cpap"])

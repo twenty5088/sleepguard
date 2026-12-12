@@ -18,7 +18,7 @@ enum As11Gatt {
 @MainActor
 final class CpapClient: NSObject, CpapSource {
     enum Mode: Equatable {
-        case monitor
+        case monitor(device: UUID)
         case pair(device: UUID)
     }
 
@@ -47,7 +47,7 @@ final class CpapClient: NSObject, CpapSource {
     private var lastDataAt: Date?
     private var watchTask: Task<Void, Never>?
 
-    init(store: CpapPairingStore, mode: Mode = .monitor) {
+    init(store: CpapPairingStore, mode: Mode) {
         self.store = store
         self.mode = mode
     }
@@ -57,7 +57,7 @@ final class CpapClient: NSObject, CpapSource {
         blocked = false
         authFailures = 0
         connectFailures = 0
-        if mode == .monitor, store.load() == nil {
+        if isMonitor, store.credentials(for: targetID.uuidString) == nil {
             statusText = "尚未配對（設定 → 呼吸器藍牙）"
             blocked = true
         }
@@ -94,20 +94,21 @@ final class CpapClient: NSObject, CpapSource {
 
     // MARK: - 連線
 
-    private var targetID: UUID? {
+    private var targetID: UUID {
         switch mode {
-        case .monitor: store.deviceID
-        case .pair(let id): id
+        case .monitor(let id), .pair(let id): id
         }
+    }
+
+    private var isMonitor: Bool {
+        if case .monitor = mode { return true }
+        return false
     }
 
     private func connectOrScan() {
         guard running, !blocked, let central, central.state == .poweredOn else { return }
         if let p = peripheral, p.state == .connected || p.state == .connecting { return }
-        guard let id = targetID else {
-            statusText = "尚未選擇呼吸器（設定 → 呼吸器藍牙）"
-            return
-        }
+        let id = targetID
         if let p = central.retrievePeripherals(withIdentifiers: [id]).first {
             connect(p)
         } else {
@@ -131,7 +132,7 @@ final class CpapClient: NSObject, CpapSource {
         // 等使用者輸入配對碼時不算卡住。
         let stuck = link.phase != .streaming && link.phase != .awaitingPasskey
             && now.timeIntervalSince(connectedAt ?? now) > 40
-        let silent = mode == .monitor && link.phase == .streaming && now.timeIntervalSince(lastDataAt ?? now) > 30
+        let silent = isMonitor && link.phase == .streaming && now.timeIntervalSince(lastDataAt ?? now) > 30
         if stuck || silent {
             statusText = stuck ? "呼吸器沒有回應，重新連線" : "呼吸器停止傳送數值，重新連線"
             central?.cancelPeripheralConnection(p)
@@ -179,7 +180,7 @@ final class CpapClient: NSObject, CpapSource {
 
     private func beginLink() {
         switch mode {
-        case .monitor: link = As11Link(credentials: store.load())
+        case .monitor(let id): link = As11Link(credentials: store.credentials(for: id.uuidString))
         case .pair: link = As11Link(credentials: nil, pair: true)
         }
         lastDataAt = Date()
@@ -188,8 +189,10 @@ final class CpapClient: NSObject, CpapSource {
 
     private func handle(_ out: As11Link.Output) {
         if let c = out.paired {
-            store.save(c)
-            if let p = peripheral { store.setDevice(id: p.identifier, name: p.name ?? "ResMed") }
+            // 清單已滿（3 台）時不存：設定頁只讓已在清單的機器重新配對，這裡是第二道防線。
+            if store.addPaired(id: targetID, bleName: peripheral?.name ?? "ResMed") {
+                store.save(c, for: targetID.uuidString)
+            }
         }
         for frame in out.send { enqueue(frame) }
         if !out.samples.isEmpty {
@@ -200,7 +203,7 @@ final class CpapClient: NSObject, CpapSource {
             authFailures = 0
             connectFailures = 0
         }
-        if out.needsPairing, mode == .monitor {
+        if out.needsPairing, isMonitor {
             authFailures += 1
             if authFailures >= 3 {
                 blocked = true

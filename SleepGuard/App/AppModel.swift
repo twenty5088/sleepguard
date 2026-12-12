@@ -11,6 +11,8 @@ final class AppModel {
     private(set) var ringStatusText = "未連線"
     private(set) var plugError: String?
     private(set) var cpapStatusText = "未啟用"
+    /// 只記錄的呼吸器（Kevin、太太）：監控頁每台一列，只顯示、不警報。
+    private(set) var cpapRows: [CpapRow] = []
     private(set) var warnings: [String] = []
     private(set) var recentWatts: [Double] = []
     var preflightItems: [PreflightItem] = []
@@ -26,7 +28,7 @@ final class AppModel {
     var settings: AlarmSettings {
         didSet {
             env.settingsStore.save(settings)
-            session.update(settings: settings)
+            session.update(settings: effectiveSettings)
             env.alarm.setSounds(urgent: settings.urgentSound, warning: settings.warningSound)
         }
     }
@@ -35,7 +37,14 @@ final class AppModel {
     private var session: MonitorSession
     private var ring: RingSource?
     private var plug: PlugSource?
+    /// 負責警報的那台（數值進 MonitorSession）。
     private var cpap: CpapSource?
+    /// 只記錄的呼吸器：各自一份夜間紀錄，不進 MonitorSession。
+    private var extraCpaps: [ExtraCpap] = []
+    /// 按開始時的呼吸器清單（監控中改清單，下次開始才生效）。
+    private var runMachines = CpapMachines()
+    /// 當晚要上傳的檔名（主檔＋勾選上傳的附檔）；停止後補傳也用這份。
+    private var nightUploadNames: [String] = []
     private var tickTask: Task<Void, Never>?
     private var lastBatteryCheck: Double = 0
     private var lastLogSave: Double = 0
@@ -52,7 +61,7 @@ final class AppModel {
             s.cpapEnabled = ProcessInfo.processInfo.arguments.contains("-cpap")
         }
         settings = s
-        session = MonitorSession(settings: s)
+        session = MonitorSession(settings: env.cpapStore.machines.effective(s))
         now = env.clock.now()
         warnings = env.checks.warnings()
         env.alarm.setSounds(urgent: s.urgentSound, warning: s.warningSound)
@@ -60,6 +69,11 @@ final class AppModel {
     }
 
     var isMonitoring: Bool { snapshot.isMonitoring }
+
+    /// 實際用來判斷警報的設定：沒有勾選「警報」的呼吸器時，呼吸器藍牙警報一律關閉。
+    private var effectiveSettings: AlarmSettings {
+        (isMonitoring ? runMachines : env.cpapStore.machines).effective(settings)
+    }
 
     /// 「開始監控」：先顯示檢查清單。
     func requestStart() {
@@ -71,8 +85,10 @@ final class AppModel {
         guard !snapshot.isMonitoring else { return }
         showPreflight = false
         let t = env.clock.now()
-        session.update(settings: settings)
-        session.start(at: t, tzOffsetSeconds: TimeZone.current.secondsFromGMT())
+        let tz = TimeZone.current.secondsFromGMT()
+        runMachines = env.cpapStore.machines
+        session.update(settings: runMachines.effective(settings))
+        session.start(at: t, tzOffsetSeconds: tz)
         lastLogSave = t
         uploadScheduler.reset(at: t)
         recentWatts = []
@@ -95,10 +111,24 @@ final class AppModel {
             p.start()
         }
         if settings.cpapEnabled {
-            let c = env.makeCpap()
-            c.onSample = { [weak self] s in self?.cpapSample(s) }
-            cpap = c
-            c.start()
+            if let m = runMachines.alarmMachine {
+                let c = env.makeCpap(m)
+                c.onSample = { [weak self] s in self?.cpapSample(s) }
+                cpap = c
+                c.start()
+            }
+            for m in runMachines.recordOnly {
+                let e = ExtraCpap(machine: m, source: env.makeCpap(m),
+                                  log: NightLog(startedAt: session.log.startedAt, tzOffsetSeconds: tz))
+                e.source.onSample = { [weak self, weak e] s in
+                    guard let self, let e else { return }
+                    e.log.append(cpap: s, at: self.env.clock.now())
+                    e.last = s
+                    e.lastAt = self.env.clock.now()
+                }
+                extraCpaps.append(e)
+                e.source.start()
+            }
         }
         snapshot = session.snapshot
         interruptedNotice = nil
@@ -106,6 +136,7 @@ final class AppModel {
         env.activeNight.name = LogStore.name(for: session.log.startedAt)
         saveLog()
         refreshRingStatus()
+        refreshCpapRows()
         startTicking()
         env.keepAlive.heartbeat()
     }
@@ -116,17 +147,20 @@ final class AppModel {
         saveLog()
         env.activeNight.name = nil
         if uploadConfig.isReady, session.log.rows.count > 0, uploadScheduler.beginOrQueue() {
-            uploadNights([LogStore.name(for: session.log.startedAt)])
+            uploadNights(nightUploadNames)
         }
         ring?.stop(); ring = nil
         plug?.stop(); plug = nil
         cpap?.stop(); cpap = nil
+        for e in extraCpaps { e.source.stop() }
+        extraCpaps = []
         tickTask?.cancel(); tickTask = nil
         env.watchdog.disarm()
         env.keepAlive.end()
         snapshot = session.snapshot
         ringStatusText = "未連線"
         refreshCpapStatus()
+        refreshCpapRows()
     }
 
     func acknowledge() {
@@ -168,6 +202,10 @@ final class AppModel {
     private func refreshCpapStatus() {
         guard snapshot.isMonitoring, settings.cpapEnabled else {
             cpapStatusText = settings.cpapEnabled ? "未連線" : "未啟用"
+            return
+        }
+        guard runMachines.alarmMachine != nil else {
+            cpapStatusText = "沒有負責警報的呼吸器（只記錄）"
             return
         }
         if let at = snapshot.lastCpapAt, env.clock.now() - at < 10, snapshot.cpap != .unknown {
@@ -214,12 +252,13 @@ final class AppModel {
             lastLogSave = t
             saveLog()
             if uploadConfig.isReady, uploadScheduler.begin(at: t) {
-                uploadNights([LogStore.name(for: session.log.startedAt)])
+                uploadNights(nightUploadNames)
             }
         }
         snapshot = session.snapshot
         refreshRingStatus()
         refreshCpapStatus()
+        refreshCpapRows()
     }
 
     private func perform(_ actions: [MonitorAction]) {
@@ -254,9 +293,11 @@ final class AppModel {
         let tz = TimeZone.current.secondsFromGMT()
         let night = env.logStore.list().first { $0.name == name }
         if let night {
-            env.logStore.appendLine(name, MonitorInterruption.csvLine(at: night.endedAt, tzOffsetSeconds: tz))
             var u = env.uploadStore.uploaded
-            u[name] = nil
+            for n in [name] + env.logStore.extras(of: name).map(\.name) {
+                env.logStore.appendLine(n, MonitorInterruption.csvLine(at: night.endedAt, tzOffsetSeconds: tz))
+                u[n] = nil
+            }
             env.uploadStore.uploaded = u
         }
         interruptedNotice = MonitorInterruption.notice(startedAt: night?.startedAt, lastSavedAt: night?.endedAt,
@@ -284,8 +325,15 @@ final class AppModel {
     /// App 開啟時補傳：最近 2 晚中，本機紀錄比上次成功上傳還新的（例如停止那一刻沒有網路）。
     func uploadPendingNights() {
         guard uploadConfig.isReady, !isMonitoring else { return }
-        let nights = env.logStore.list().map { (name: $0.name, endedAt: $0.endedAt) }
-        let names = DriveUpload.pending(nights: nights, uploaded: env.uploadStore.uploaded)
+        let all = env.logStore.listAll()
+        let uploadTags = Set(env.cpapStore.machines.list.filter(\.upload).map(\.tag))
+        let mains = all.filter { !NightFileName.isExtra($0.name) }.map { (name: $0.name, endedAt: $0.endedAt) }
+        let extras = all.filter { s in
+            NightFileName.isExtra(s.name) && uploadTags.contains(String(s.name.dropFirst(NightFileName.base(of: s.name).count + 1)))
+        }.map { (name: $0.name, endedAt: $0.endedAt) }
+        let uploaded = env.uploadStore.uploaded
+        let names = DriveUpload.pending(nights: mains, uploaded: uploaded)
+            + DriveUpload.pending(nights: extras, uploaded: uploaded, limit: 2 * uploadTags.count)
         guard !names.isEmpty, uploadScheduler.beginNow() else { return }
         uploadNights(names)
     }
@@ -310,7 +358,7 @@ final class AppModel {
             }
             // 傳的途中按了停止：馬上再傳一次當晚最新的紀錄。
             if self.uploadScheduler.finish() {
-                self.uploadNights([LogStore.name(for: self.session.log.startedAt)])
+                self.uploadNights(self.nightUploadNames)
             }
         }
     }
@@ -322,7 +370,56 @@ final class AppModel {
 
     private func saveLog() {
         guard snapshot.startedAt != nil || session.log.rows.count > 0 else { return }
-        env.logStore.save(session.log, endedAt: env.clock.now(), retention: settings.logRetentionNights)
+        let now = env.clock.now()
+        env.logStore.save(session.log, endedAt: now, retention: settings.logRetentionNights)
+        let base = LogStore.name(for: session.log.startedAt)
+        var names = [base]
+        // 只記錄的呼吸器：有收到資料才建檔（整晚沒連上就不會多一個空白的人）。
+        for e in extraCpaps where !e.log.rows.isEmpty {
+            env.logStore.save(e.log, endedAt: now, retention: settings.logRetentionNights, machine: e.machine)
+            if e.machine.upload { names.append(NightFileName.extra(base: base, tag: e.machine.tag)) }
+        }
+        nightUploadNames = names
+    }
+
+    private func refreshCpapRows() {
+        guard isMonitoring else { cpapRows = []; return }
+        let t = env.clock.now()
+        cpapRows = extraCpaps.map { e in
+            let fresh = e.lastAt.map { t - $0 < 10 } ?? false
+            let status: String
+            if fresh, let s = e.last {
+                status = (s.maskPressure ?? 0) >= settings.cpapRunPressure ? "送氣中" : "待機"
+            } else {
+                status = e.source.statusText
+            }
+            return CpapRow(id: e.machine.id, name: e.machine.name, status: status,
+                           value: fresh ? e.last?.displayText : nil)
+        }
+    }
+}
+
+/// 監控頁上一台只記錄的呼吸器。
+struct CpapRow: Identifiable, Equatable {
+    let id: String
+    let name: String
+    let status: String
+    let value: String?
+}
+
+/// 只記錄的呼吸器：連線來源＋當晚紀錄。
+@MainActor
+final class ExtraCpap {
+    let machine: CpapMachine
+    let source: CpapSource
+    var log: NightLog
+    var last: CpapSample?
+    var lastAt: Double?
+
+    init(machine: CpapMachine, source: CpapSource, log: NightLog) {
+        self.machine = machine
+        self.source = source
+        self.log = log
     }
 }
 

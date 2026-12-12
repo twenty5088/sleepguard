@@ -18,6 +18,10 @@ struct NightChartView: View {
                 Text(headline).font(.subheadline).foregroundStyle(.secondary)
                 if failed {
                     message("無法讀取這晚的紀錄")
+                } else if let chart, isExtra {
+                    // 只記錄的呼吸器（Kevin、太太）：沒有血氧與警報，只看呼吸器摘要與曲線。
+                    if let s = chart.cpapSummary { cpapSummary(s) } else { message("這晚沒有呼吸器資料") }
+                    if chart.start != nil, !chart.leak.isEmpty || !chart.respRate.isEmpty { cpapCharts(chart) }
                 } else if let chart {
                     if chart.spo2.isEmpty { message("這晚沒有血氧資料") }
                     // 沒有血氧（戒指關閉／沒電）時，送氣色帶與警報仍要畫出來。
@@ -39,8 +43,11 @@ struct NightChartView: View {
         .task { await load() }
     }
 
+    private var isExtra: Bool { summary.machineName != nil }
+
     private var headline: String {
         let mins = Int((summary.endedAt - summary.startedAt) / 60)
+        if isExtra { return "時長 \(mins / 60) 小時 \(mins % 60) 分・只記錄（不響警報）" }
         let low = summary.minSpO2.map { "最低 \($0)%" } ?? "最低 --"
         return "時長 \(mins / 60) 小時 \(mins % 60) 分・\(low)・警報 \(summary.eventCount) 次"
     }
@@ -259,5 +266,38 @@ struct NightChartView: View {
         case .stopped: .gray
         case .noData: .clear
         }
+    }
+}
+
+/// 某一晚：上方切換看誰（主紀錄＝負責警報的那台＋血氧；其他＝只記錄的呼吸器），下方是那個人的圖表。
+struct NightDetailView: View {
+    let model: AppModel
+    let main: LogStore.Summary
+    @State private var extras: [LogStore.Summary] = []
+    @State private var selected: String
+
+    init(model: AppModel, main: LogStore.Summary) {
+        self.model = model
+        self.main = main
+        _selected = State(initialValue: main.name)
+    }
+
+    var body: some View {
+        let current = ([main] + extras).first { $0.name == selected } ?? main
+        VStack(spacing: 0) {
+            if !extras.isEmpty {
+                Picker("看誰", selection: $selected) {
+                    Text(model.env.cpapStore.machines.alarmMachine?.name ?? "主紀錄").tag(main.name)
+                    ForEach(extras) { e in Text(e.machineName ?? e.name).tag(e.name) }
+                }
+                .pickerStyle(.segmented)
+                .padding(.horizontal)
+                .padding(.top, 8)
+                .accessibilityIdentifier("personPicker")
+            }
+            NightChartView(summary: current, csvURL: model.env.logStore.csvURL(current.name), settings: model.settings)
+                .id(current.name)
+        }
+        .onAppear { extras = model.env.logStore.extras(of: main.name) }
     }
 }

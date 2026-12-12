@@ -41,6 +41,11 @@ struct MonitorView: View {
                     if model.settings.cpapEnabled {
                         statusRow(icon: "lungs", title: "呼吸器藍牙", value: model.cpapStatusText,
                                   extra: cpapValueText, id: "cpapStatus")
+                        // 只記錄的呼吸器（Kevin、太太）：只顯示狀態，不會響警報。
+                        ForEach(model.cpapRows) { row in
+                            statusRow(icon: "lungs", title: "\(row.name)（只記錄）", value: row.status,
+                                      extra: row.value, id: "cpapRow")
+                        }
                     }
                     if model.isMonitoring {
                         Text(lastSeenText)

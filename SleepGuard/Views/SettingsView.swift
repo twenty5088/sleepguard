@@ -17,7 +17,7 @@ struct SettingsView: View {
                     NavigationLink("插座耗電校準") { CalibrationView(model: model) }
                     Toggle("呼吸器藍牙（AirCurve 11）", isOn: $model.settings.cpapEnabled)
                         .accessibilityIdentifier("cpapToggle")
-                    NavigationLink("呼吸器藍牙配對") { CpapSetupView(model: model) }
+                    NavigationLink("呼吸器（配對、名字、警報）") { CpapSetupView(model: model) }
                         .accessibilityIdentifier("cpapSetupLink")
                     NavigationLink("上傳到 Google Drive") { UploadSettingsView(model: model) }
                         .accessibilityIdentifier("uploadSettingsLink")
@@ -199,6 +199,8 @@ struct CalibrationView: View {
 struct HistoryView: View {
     @Bindable var model: AppModel
     @State private var nights: [LogStore.Summary] = []
+    /// 每晚另外有哪些人的呼吸器紀錄（主檔名 → 名字）。
+    @State private var others: [String: [String]] = [:]
 
     var body: some View {
         NavigationStack {
@@ -207,13 +209,17 @@ struct HistoryView: View {
                 ForEach(nights) { n in
                     HStack {
                         NavigationLink {
-                            NightChartView(summary: n, csvURL: model.env.logStore.csvURL(n.name), settings: model.settings)
+                            NightDetailView(model: model, main: n)
                         } label: {
                             HStack {
                                 VStack(alignment: .leading) {
                                     Text(Self.title(n.startedAt)).font(.headline)
                                     Text("時長 \(Int((n.endedAt - n.startedAt) / 60)) 分鐘・警報 \(n.eventCount) 次")
                                         .font(.footnote).foregroundStyle(.secondary)
+                                    if let names = others[n.name], !names.isEmpty {
+                                        Text("另有：" + names.joined(separator: "、"))
+                                            .font(.footnote).foregroundStyle(.secondary)
+                                    }
                                 }
                                 Spacer()
                                 Text(n.minSpO2.map { "最低 \($0)%" } ?? "--")
@@ -226,9 +232,16 @@ struct HistoryView: View {
                 }
             }
             .navigationTitle("紀錄")
-            .onAppear { nights = model.env.logStore.list() }
-            .refreshable { nights = model.env.logStore.list() }
+            .onAppear { reload() }
+            .refreshable { reload() }
         }
+    }
+
+    private func reload() {
+        let all = model.env.logStore.listAll()
+        nights = all.filter { !NightFileName.isExtra($0.name) }
+        others = Dictionary(grouping: all.filter { NightFileName.isExtra($0.name) }) { NightFileName.base(of: $0.name) }
+            .mapValues { $0.sorted { $0.name < $1.name }.map { $0.machineName ?? $0.name } }
     }
 
     static func title(_ t: Double) -> String {

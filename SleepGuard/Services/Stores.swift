@@ -33,6 +33,8 @@ final class LogStore {
         let endedAt: Double
         let minSpO2: Int?
         let eventCount: Int
+        /// 只記錄的呼吸器附檔：配對時取的名字（例如「Kevin」）；主檔為 nil。
+        var machineName: String? = nil
     }
 
     private let folder: URL
@@ -45,10 +47,13 @@ final class LogStore {
 
     func csvURL(_ name: String) -> URL { folder.appendingPathComponent(name + ".csv") }
 
-    func save(_ log: NightLog, endedAt: Double, retention: Int) {
-        let name = Self.name(for: log.startedAt)
+    /// `machine` 有值：只記錄的呼吸器附檔（檔名 `<主檔名>-<tag>`）。
+    func save(_ log: NightLog, endedAt: Double, retention: Int, machine: CpapMachine? = nil) {
+        let base = Self.name(for: log.startedAt)
+        let name = machine.map { NightFileName.extra(base: base, tag: $0.tag) } ?? base
         let raised = log.events.filter { if case .raised = $0.event { return true } else { return false } }.count
-        let summary = Summary(name: name, startedAt: log.startedAt, endedAt: endedAt, minSpO2: log.minSpO2, eventCount: raised)
+        let summary = Summary(name: name, startedAt: log.startedAt, endedAt: endedAt, minSpO2: log.minSpO2, eventCount: raised,
+                              machineName: machine?.name)
         try? Data(log.csv().utf8).write(to: csvURL(name), options: .atomic)
         if let data = try? JSONEncoder().encode(summary) {
             try? data.write(to: folder.appendingPathComponent(name + ".json"), options: .atomic)
@@ -64,15 +69,28 @@ final class LogStore {
         try? h.write(contentsOf: Data(line.utf8))
     }
 
-    func list() -> [Summary] {
+    /// 每晚的主檔（不含只記錄的呼吸器附檔）。
+    func list() -> [Summary] { listAll().filter { !NightFileName.isExtra($0.name) } }
+
+    /// 某晚的附檔（只記錄的呼吸器各一個）。
+    func extras(of base: String) -> [Summary] {
+        listAll().filter { NightFileName.isExtra($0.name) && NightFileName.base(of: $0.name) == base }
+            .sorted { $0.name < $1.name }
+    }
+
+    /// 主檔＋附檔。
+    func listAll() -> [Summary] {
         let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
         return files.filter { $0.pathExtension == "json" }
             .compactMap { try? JSONDecoder().decode(Summary.self, from: Data(contentsOf: $0)) }
             .sorted { $0.startedAt > $1.startedAt }
     }
 
+    /// 只保留最近 keep 晚；刪掉的那晚，附檔一起刪。
     private func prune(keep: Int) {
-        for s in list().dropFirst(max(keep, 1)) {
+        let dropped = Set(list().dropFirst(max(keep, 1)).map(\.name))
+        guard !dropped.isEmpty else { return }
+        for s in listAll() where dropped.contains(NightFileName.base(of: s.name)) {
             try? FileManager.default.removeItem(at: csvURL(s.name))
             try? FileManager.default.removeItem(at: folder.appendingPathComponent(s.name + ".json"))
         }
@@ -130,40 +148,86 @@ final class CredentialStore {
     }
 }
 
-/// 呼吸器藍牙配對：clientId 與配對金鑰存 Keychain（只在這支手機、不進紀錄、不上傳）；
-/// 選定的機器（藍牙識別碼與名稱）存 UserDefaults。
+/// 呼吸器藍牙配對（最多 3 台）：每台的 clientId 與配對金鑰存 Keychain（account `<藍牙識別碼>.clientId`／`.key`，
+/// 只在這支手機、不進紀錄、不上傳）；清單（名字、警報、上傳勾選）存 UserDefaults。
 @MainActor
 final class CpapPairingStore {
     private let keychain = KeychainItems(service: "sleepguard.cpap")
-    private let idKey = "cpapPeripheralID"
-    private let nameKey = "cpapPeripheralName"
+    private let defaults: UserDefaults
+    private let listKey = "cpapMachines"
+    // v48 單台版的舊資料（開 App 時轉成清單第一台）。
+    private let legacyIDKey = "cpapPeripheralID"
+    private let legacyNameKey = "cpapPeripheralName"
 
-    var deviceID: UUID? { UserDefaults.standard.string(forKey: idKey).flatMap(UUID.init(uuidString:)) }
-    var deviceName: String? { UserDefaults.standard.string(forKey: nameKey) }
-    var isPaired: Bool { load() != nil && deviceID != nil }
-
-    func setDevice(id: UUID, name: String) {
-        UserDefaults.standard.set(id.uuidString, forKey: idKey)
-        UserDefaults.standard.set(name, forKey: nameKey)
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        migrateLegacy()
     }
 
-    func load() -> As11Credentials? {
-        guard let id = keychain.read("clientId"), !id.isEmpty,
-              let hex = keychain.read("key"), let key = As11Hex.decode(hex), key.count == 32 else { return nil }
-        return As11Credentials(clientId: id, key: key)
+    var machines: CpapMachines {
+        get {
+            guard let data = defaults.data(forKey: listKey),
+                  let m = try? JSONDecoder().decode(CpapMachines.self, from: data) else { return CpapMachines() }
+            return m
+        }
+        set {
+            if let data = try? JSONEncoder().encode(newValue) { defaults.set(data, forKey: listKey) }
+        }
     }
 
-    func save(_ c: As11Credentials) {
-        keychain.write("clientId", c.clientId)
-        keychain.write("key", As11Hex.encode(c.key))
+    /// 已配對（清單內且 Keychain 有金鑰）的機器。
+    var paired: [CpapMachine] { machines.list.filter { credentials(for: $0.id) != nil } }
+
+    func update(_ change: (inout CpapMachines) -> Void) {
+        var m = machines
+        change(&m)
+        machines = m
+    }
+
+    func credentials(for id: String) -> As11Credentials? {
+        Self.decode(clientId: keychain.read(id + ".clientId"), keyHex: keychain.read(id + ".key"))
+    }
+
+    func save(_ c: As11Credentials, for id: String) {
+        keychain.write(id + ".clientId", c.clientId)
+        keychain.write(id + ".key", As11Hex.encode(c.key))
+    }
+
+    /// 配對成功時加入清單（已在清單只更新藍牙名稱）。清單已滿回 false。
+    @discardableResult
+    func addPaired(id: UUID, bleName: String) -> Bool {
+        var m = machines
+        let ok = m.upsert(id: id.uuidString, bleName: bleName)
+        machines = m
+        return ok
     }
 
     /// 只刪手機上的配對資料，不對機器送任何指令。
-    func forget() {
+    func forget(_ id: String) {
+        keychain.delete(id + ".clientId")
+        keychain.delete(id + ".key")
+        update { $0.remove(id) }
+    }
+
+    /// UI 測試用：直接放入清單（假機器不需要金鑰）。
+    func replaceForUITest(_ m: CpapMachines) { machines = m }
+
+    private func migrateLegacy() {
+        guard let idString = defaults.string(forKey: legacyIDKey), let uuid = UUID(uuidString: idString) else { return }
+        if let c = Self.decode(clientId: keychain.read("clientId"), keyHex: keychain.read("key")) {
+            let name = defaults.string(forKey: legacyNameKey) ?? "ResMed"
+            if addPaired(id: uuid, bleName: name) { save(c, for: uuid.uuidString) }
+        }
         keychain.delete("clientId")
         keychain.delete("key")
-        UserDefaults.standard.removeObject(forKey: idKey)
-        UserDefaults.standard.removeObject(forKey: nameKey)
+        defaults.removeObject(forKey: legacyIDKey)
+        defaults.removeObject(forKey: legacyNameKey)
+    }
+
+    private static func decode(clientId: String?, keyHex: String?) -> As11Credentials? {
+        guard let clientId, !clientId.isEmpty, let keyHex,
+              let key = As11Hex.decode(keyHex), key.count == 32 else { return nil }
+        return As11Credentials(clientId: clientId, key: key)
     }
 }
 
