@@ -1,10 +1,12 @@
-/// 一晚的紀錄（只存在手機本機）。CSV 欄位：time,spo2,hr,motion,state,watts,event。
+/// 一晚的紀錄（只存在手機本機）。CSV 欄位：time,spo2,hr,motion,state,watts,event；
+/// 有呼吸器藍牙數值的晚上再加 pressure,leak,rr,tv,mv（只有呼吸器列填這 5 欄）。
 public struct NightLog: Sendable {
     public struct Row: Sendable {
         public let time: Double
         public let reading: RingReading?
         public let watts: Double?
         public let event: String?
+        public var cpap: CpapSample? = nil
     }
 
     /// 監控中每隔多久存一次檔（Kevin 2026-12-11：5 分鐘一筆即可，存完就上傳）。
@@ -41,6 +43,10 @@ public struct NightLog: Sendable {
         rows.append(Row(time: t, reading: nil, watts: watts, event: nil))
     }
 
+    public mutating func append(cpap: CpapSample, at t: Double) {
+        rows.append(Row(time: t, reading: nil, watts: nil, event: nil, cpap: cpap))
+    }
+
     public mutating func append(event e: AlarmEvent, at t: Double) {
         events.append((t, e))
         let text: String
@@ -57,7 +63,8 @@ public struct NightLog: Sendable {
     }
 
     public func csv() -> String {
-        var lines = ["time,spo2,hr,motion,state,watts,event"]
+        let hasCpap = rows.contains { $0.cpap != nil }
+        var lines = ["time,spo2,hr,motion,state,watts,event" + (hasCpap ? ",pressure,leak,rr,tv,mv" : "")]
         lines.reserveCapacity(rows.count + 1)
         for row in rows {
             let r = row.reading
@@ -70,7 +77,12 @@ public struct NightLog: Sendable {
                 row.watts.map { Self.trim($0) } ?? "",
                 (row.event ?? "").replacingCommas(),
             ]
-            lines.append(cols.joined(separator: ","))
+            var line = cols.joined(separator: ",")
+            if let c = row.cpap {
+                line += "," + [c.maskPressure, c.leak, c.respRate, c.tidalVolume, c.minuteVent]
+                    .map { $0.map(Self.trim3) ?? "" }.joined(separator: ",")
+            }
+            lines.append(line)
         }
         return lines.joined(separator: "\n") + "\n"
     }
@@ -121,6 +133,21 @@ public struct NightLog: Sendable {
         let days = era * 146097 + doe - 719468
         let offset = (oh * 3600 + om * 60) * (b[19] == 0x2D ? -1 : 1)
         return Double(days * 86400 + hh * 3600 + mi * 60 + ss - offset)
+    }
+
+    /// 最多 3 位小數、去掉尾端 0（8.46、0.125、14）。
+    static func trim3(_ v: Double) -> String {
+        let m = Int((v * 1000).rounded())
+        let a = abs(m)
+        var s = "\(m < 0 ? "-" : "")\(a / 1000)"
+        var frac = a % 1000
+        if frac != 0 {
+            var digits = 3
+            while frac % 10 == 0 { frac /= 10; digits -= 1 }
+            let f = String(frac)
+            s += "." + String(repeating: "0", count: digits - f.count) + f
+        }
+        return s
     }
 
     static func p2(_ v: Int) -> String { v < 10 ? "0\(v)" : "\(v)" }

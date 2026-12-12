@@ -29,6 +29,16 @@ public struct AlarmSettings: Codable, Equatable, Sendable {
     public var stopSeconds: Double = 20
     public var plugPollSeconds: Double = 5
 
+    /// 呼吸器藍牙（AirCurve 11）。門檻依設計文件，單位待真機確認：壓力 cmH2O、漏氣 L/s。
+    public var cpapEnabled = false
+    public var cpapRunPressure = 3.0
+    public var cpapRunSeconds: Double = 10
+    public var cpapStopPressure = 2.0
+    public var cpapStopSeconds: Double = 15
+    public var cpapLeakHigh = 1.0
+    public var cpapLeakSeconds: Double = 15
+    public var cpapLostSeconds: Double = 60
+
     public var repeatUrgentSeconds: Double = 120
     public var repeatWarningSeconds: Double = 300
     public var urgentSound = AlarmSound.classic
@@ -46,6 +56,8 @@ public struct AlarmSettings: Codable, Equatable, Sendable {
         case hrLow, hrHigh, hrSeconds, hrRecoverMargin
         case ringOffSeconds, ringWornRecoverSeconds, ringLostSeconds
         case plugLostSeconds, therapyNotStartedSeconds, runWatts, runSeconds, stopWatts, stopSeconds, plugPollSeconds
+        case cpapEnabled, cpapRunPressure, cpapRunSeconds, cpapStopPressure, cpapStopSeconds, cpapLeakHigh, cpapLeakSeconds
+        case cpapLostSeconds
         case repeatUrgentSeconds, repeatWarningSeconds, urgentSound, warningSound
         case phoneBatteryLow, ringBatteryLow, logRetentionNights
     }
@@ -80,6 +92,14 @@ public struct AlarmSettings: Codable, Equatable, Sendable {
         stopWatts = try v(.stopWatts, d.stopWatts)
         stopSeconds = try v(.stopSeconds, d.stopSeconds)
         plugPollSeconds = try v(.plugPollSeconds, d.plugPollSeconds)
+        cpapEnabled = try v(.cpapEnabled, d.cpapEnabled)
+        cpapRunPressure = try v(.cpapRunPressure, d.cpapRunPressure)
+        cpapRunSeconds = try v(.cpapRunSeconds, d.cpapRunSeconds)
+        cpapStopPressure = try v(.cpapStopPressure, d.cpapStopPressure)
+        cpapStopSeconds = try v(.cpapStopSeconds, d.cpapStopSeconds)
+        cpapLeakHigh = try v(.cpapLeakHigh, d.cpapLeakHigh)
+        cpapLeakSeconds = try v(.cpapLeakSeconds, d.cpapLeakSeconds)
+        cpapLostSeconds = try v(.cpapLostSeconds, d.cpapLostSeconds)
         repeatUrgentSeconds = try v(.repeatUrgentSeconds, d.repeatUrgentSeconds)
         repeatWarningSeconds = try v(.repeatWarningSeconds, d.repeatWarningSeconds)
         // 不認得的聲音名稱（例如之後版本移除的）不讓整份設定讀取失敗。

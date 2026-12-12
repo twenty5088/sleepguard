@@ -7,6 +7,9 @@ public struct MonitorSnapshot: Equatable, Sendable {
     public var therapy: TherapyState = .unknown
     public var watts: Double?
     public var wattsAt: Double?
+    public var cpap: CpapState = .unknown
+    public var lastCpap: CpapSample?
+    public var lastCpapAt: Double?
     /// 依 AlarmKind.allCases 順序（越前面越嚴重）。
     public var ringing: [AlarmKind] = []
     public var active: [AlarmKind] = []
@@ -26,6 +29,7 @@ public struct MonitorSession: Sendable {
     public private(set) var settings: AlarmSettings
     private var engine: AlarmEngine
     private var detector: TherapyDetector
+    private var cpapDetector: CpapDetector
     public private(set) var snapshot = MonitorSnapshot()
     public private(set) var log = NightLog(startedAt: 0)
 
@@ -33,6 +37,7 @@ public struct MonitorSession: Sendable {
         self.settings = settings
         engine = AlarmEngine(settings: settings, startedAt: 0)
         detector = TherapyDetector(settings: settings)
+        cpapDetector = CpapDetector(settings: settings, startedAt: 0)
     }
 
     /// 只能在沒監控時換設定；下次 start 生效。
@@ -43,6 +48,7 @@ public struct MonitorSession: Sendable {
     public mutating func start(at t: Double, tzOffsetSeconds: Int = 28800) {
         engine = AlarmEngine(settings: settings, startedAt: t)
         detector = TherapyDetector(settings: settings)
+        cpapDetector = CpapDetector(settings: settings, startedAt: t)
         log = NightLog(startedAt: t, tzOffsetSeconds: tzOffsetSeconds)
         snapshot = MonitorSnapshot()
         snapshot.isMonitoring = true
@@ -86,6 +92,17 @@ public struct MonitorSession: Sendable {
         return apply(engine.handle(.therapy(state, watts: watts), at: t), at: t)
     }
 
+    /// 呼吸器藍牙送來一筆數值（每 2 秒）。
+    public mutating func cpapSample(_ s: CpapSample, at t: Double) -> [MonitorAction] {
+        guard snapshot.isMonitoring, settings.cpapEnabled else { return [] }
+        let state = cpapDetector.feed(s, at: t)
+        snapshot.cpap = state
+        snapshot.lastCpap = s
+        snapshot.lastCpapAt = t
+        log.append(cpap: s, at: t)
+        return apply(engine.handle(.cpap(state, detail: cpapDetail(state, at: t)), at: t), at: t)
+    }
+
     public mutating func phoneBattery(level: Double, charging: Bool, at t: Double) -> [MonitorAction] {
         guard snapshot.isMonitoring else { return [] }
         return apply(engine.handle(.phoneBattery(level: level, charging: charging), at: t), at: t)
@@ -93,7 +110,22 @@ public struct MonitorSession: Sendable {
 
     public mutating func tick(at t: Double) -> [MonitorAction] {
         guard snapshot.isMonitoring else { return [] }
-        return apply(engine.tick(at: t), at: t)
+        var events: [AlarmEvent] = []
+        if settings.cpapEnabled {
+            let state = cpapDetector.check(at: t)
+            snapshot.cpap = state
+            events += engine.handle(.cpap(state, detail: cpapDetail(state, at: t)), at: t)
+        }
+        events += engine.tick(at: t)
+        return apply(events, at: t)
+    }
+
+    private func cpapDetail(_ state: CpapState, at t: Double) -> String {
+        if state == .unreachable {
+            let since = snapshot.lastCpapAt ?? snapshot.startedAt ?? t
+            return "已 \(Int(t - since)) 秒沒有收到呼吸器資料"
+        }
+        return snapshot.lastCpap?.displayText ?? ""
     }
 
     public mutating func acknowledgeAll(at t: Double) -> [MonitorAction] {

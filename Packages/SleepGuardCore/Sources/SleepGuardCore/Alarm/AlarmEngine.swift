@@ -2,6 +2,8 @@ public enum EngineInput: Sendable {
     case ring(RingReading)
     case ringDisconnected
     case therapy(TherapyState, watts: Double?)
+    /// 呼吸器藍牙的推定狀態；detail 是通知內文（最新數值或斷線秒數）。
+    case cpap(CpapState, detail: String)
     case phoneBattery(level: Double, charging: Bool)
 }
 
@@ -80,6 +82,26 @@ public struct AlarmEngine: Sendable {
                 set(.plugLost, condition: true, recovering: false, detail: "連續讀不到插座")
             }
             return evaluate(at: t, kinds: [.therapyStop, .plugLost, .therapyNotStarted])
+        case .cpap(let state, let detail):
+            guard settings.cpapEnabled else { return [] }
+            switch state {
+            case .running, .leaking:
+                therapyEverRunning = true
+                set(.cpapMaskOff, condition: state == .leaking, recovering: state == .running, detail: detail)
+                set(.cpapStopped, condition: false, recovering: true, detail: detail)
+                set(.cpapLost, condition: false, recovering: true)
+                set(.therapyNotStarted, condition: false, recovering: true)
+            case .stopped:
+                set(.cpapStopped, condition: true, recovering: false, detail: detail)
+                // 停機時看不到漏氣：不新觸發、也不宣告恢復，等重新送氣再判斷。
+                set(.cpapMaskOff, condition: false, recovering: false)
+                set(.cpapLost, condition: false, recovering: true)
+            case .unknown:
+                set(.cpapLost, condition: false, recovering: true)
+            case .unreachable:
+                set(.cpapLost, condition: true, recovering: false, detail: detail)
+            }
+            return evaluate(at: t, kinds: [.cpapMaskOff, .cpapStopped, .cpapLost, .therapyNotStarted])
         case .phoneBattery(let level, let charging):
             let low = level < settings.phoneBatteryLow && !charging
             let ok = charging || level >= settings.phoneBatteryLow + 0.05
@@ -97,7 +119,7 @@ public struct AlarmEngine: Sendable {
             set(.ringLost, condition: lost, recovering: !lost, detail: "已 \(Int(t - last)) 秒沒有收到戒指資料")
             kinds.insert(.ringLost)
         }
-        if settings.plugEnabled {
+        if settings.plugEnabled || settings.cpapEnabled {
             let notStarted = !therapyEverRunning && t - startedAt >= settings.therapyNotStartedSeconds
             set(.therapyNotStarted, condition: notStarted, recovering: therapyEverRunning,
                 detail: "開始監控後 \(Int((t - startedAt) / 60)) 分鐘仍未偵測到送氣")
