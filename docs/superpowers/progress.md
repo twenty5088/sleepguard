@@ -1,7 +1,7 @@
 # SleepGuard 進度斷點
 
 - status: IN_PROGRESS
-- last_active: 2026-12-13T01:20:00+08:00
+- last_active: 2026-12-13T07:13:45+08:00
 - current: 每個來源各自警報＋裝置管理＋Drive 資料夾。Task 1 完成（core 204/204）；Task 2 開始（App 每台一個 session）。
 - plan: docs/superpowers/plans/2026-12-12-per-source-alarms.md
 - spec: docs/superpowers/specs/2026-12-12-per-source-alarms-design.md
@@ -77,3 +77,5 @@ Task 2: complete (gs 10/10)
 - Task 2: Ruling: UploadStore.load() 暫時固定 method .appsScript — 資料夾方式與舊設定轉換在 Task 4 — Task 4 忘了改會讓資料夾方式讀不回來（Task 4 測試會抓到）。
 - Task 2: Ruling: 紀錄頁主分頁暫用第一台警報機名稱 — 分頁命名規則在 Task 3 — 無。
 - Task 2: Ruling: 主檔（血氧＋插座）一律照上傳總開關；呼吸器數值改存在各台自己的附檔 — 依 spec C — 舊版「警報那台關上傳時主檔也不上傳」的行為取消。
+- Task 2: iOS CI 8b8ee43 → core 204/204、UI 17/18；唯一失敗 testAlarmMachineUploadOffKeepsNightLocal（舊規則，依上方 Ruling 改寫，綠燈隨 Task 3 一起驗）。
+- Task 3+4: Ruling: 兩個任務的失敗測試合併成一次紅燈 CI（測試檔單獨 commit）— 每次 iOS CI 約 20 分鐘 — 若某任務的測試寫錯，要到綠燈那次才看得出是哪一個任務。

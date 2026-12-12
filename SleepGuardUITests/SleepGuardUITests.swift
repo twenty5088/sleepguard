@@ -137,16 +137,21 @@ final class SleepGuardUITests: XCTestCase {
         app.tabBars.buttons["紀錄"].tap()
         let row = app.buttons["nightRow"].firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 20))
-        waitLabel(row, contains: "另有：Kevin")
+        waitLabel(row, contains: "Kevin")
+        waitLabel(row, contains: "兒子")
         XCTAssertEqual(app.buttons.matching(identifier: "nightRow").count, 1, "附檔不能變成另一晚")
         row.tap()
-        XCTAssertTrue(el(app, "cpapSummary").waitForExistence(timeout: 20))
+        // 主檔只有血氧＋插座：分頁叫「血氧／插座」，顯示血氧圖。
+        XCTAssertTrue(el(app, "nightChart").waitForExistence(timeout: 20))
+        XCTAssertTrue(app.buttons["血氧／插座"].exists)
         let kevin = app.buttons["Kevin"]
         XCTAssertTrue(kevin.waitForExistence(timeout: 10))
         kevin.tap()
         XCTAssertTrue(el(app, "cpapCharts").waitForExistence(timeout: 20))
-        XCTAssertFalse(el(app, "nightChart").exists, "只記錄的人不顯示血氧圖")
+        XCTAssertFalse(el(app, "nightChart").exists, "呼吸器附檔不顯示血氧圖")
         app.buttons["兒子"].tap()
+        XCTAssertTrue(el(app, "cpapCharts").waitForExistence(timeout: 20))
+        app.buttons["血氧／插座"].tap()
         XCTAssertTrue(el(app, "nightChart").waitForExistence(timeout: 20))
     }
 
@@ -226,7 +231,7 @@ final class SleepGuardUITests: XCTestCase {
     @MainActor
     func testAlarmSoundChoicePersists() {
         var app = launch("normal")
-        app.tabBars.buttons["設定"].tap()
+        openDevice(app, "deviceRing")
         let picker = el(app, "urgentSoundPicker")
         scrollTo(picker, in: app)
         waitText(picker, contains: "原本的嗶聲")
@@ -239,10 +244,72 @@ final class SleepGuardUITests: XCTestCase {
         app = XCUIApplication()
         app.launchArguments = ["-uitest", "-scenario", "normal"]
         app.launch()
-        app.tabBars.buttons["設定"].tap()
+        openDevice(app, "deviceRing")
         let again = el(app, "urgentSoundPicker")
         scrollTo(again, in: app)
         waitText(again, contains: "小鳥")
+    }
+
+    /// 設定頁最上方「裝置」區：點某個裝置進它的頁面。
+    @MainActor
+    private func openDevice(_ app: XCUIApplication, _ id: String) {
+        app.tabBars.buttons["設定"].tap()
+        let link = el(app, id)
+        XCTAssertTrue(link.waitForExistence(timeout: 10))
+        link.tap()
+    }
+
+    /// 裝置區列出戒指、插座、呼吸器（已配對 2/3 台）。
+    @MainActor
+    func testDevicesSectionListsAll() {
+        let app = launch("normal", extra: ["-cpap", "-cpapExtra"])
+        app.tabBars.buttons["設定"].tap()
+        XCTAssertTrue(el(app, "deviceRing").waitForExistence(timeout: 10))
+        XCTAssertTrue(el(app, "devicePlug").exists)
+        waitLabel(el(app, "deviceCpap"), contains: "2/3")
+    }
+
+    /// 呼吸器清單 → 點 Kevin → 打開「響警報」→ 回清單那一列寫「響警報」。
+    @MainActor
+    func testMachineDetailTogglesAlarm() {
+        let app = launch("normal", extra: ["-cpap", "-cpapExtra"])
+        openDevice(app, "deviceCpap")
+        let rows = app.buttons.matching(identifier: "cpapMachineRow")
+        XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 10))
+        XCTAssertEqual(rows.count, 2)
+        let kevin = rows.containing(NSPredicate(format: "label CONTAINS %@", "Kevin")).firstMatch
+        waitLabel(kevin, contains: "只記錄")
+        kevin.tap()
+        let toggle = app.switches["machineAlarmToggle"]
+        XCTAssertTrue(toggle.waitForExistence(timeout: 10))
+        XCTAssertEqual(toggle.value as? String, "0")
+        toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
+        XCTAssertTrue(el(app, "machineUrgentSound").waitForExistence(timeout: 10))
+        app.navigationBars.buttons.firstMatch.tap()
+        let again = app.buttons.matching(identifier: "cpapMachineRow")
+            .containing(NSPredicate(format: "label CONTAINS %@", "Kevin")).firstMatch
+        waitLabel(again, contains: "響警報")
+        XCTAssertTrue(el(app, "cpapAddButton").exists)
+    }
+
+    /// 戒指頁關掉「響警報」：重開 App 仍是關的。
+    @MainActor
+    func testRingAlarmToggleInDevicePage() {
+        var app = launch("normal")
+        openDevice(app, "deviceRing")
+        let toggle = app.switches["ringAlarmToggle"]
+        XCTAssertTrue(toggle.waitForExistence(timeout: 10))
+        XCTAssertEqual(toggle.value as? String, "1")
+        toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
+        XCTAssertEqual(toggle.value as? String, "0")
+        app.terminate()
+        app = XCUIApplication()
+        app.launchArguments = ["-uitest", "-scenario", "normal"]
+        app.launch()
+        openDevice(app, "deviceRing")
+        let again = app.switches["ringAlarmToggle"]
+        XCTAssertTrue(again.waitForExistence(timeout: 10))
+        XCTAssertEqual(again.value as? String, "0")
     }
 
     @MainActor
@@ -265,6 +332,9 @@ final class SleepGuardUITests: XCTestCase {
         openUploadSettings(app)
         waitLabel(el(app, "uploadStatus"), contains: "尚未上傳")   // 開關關著：完全沒上傳
 
+        let appsScript = app.buttons["Apps Script（進階）"]
+        XCTAssertTrue(appsScript.waitForExistence(timeout: 10))
+        appsScript.tap()
         let toggle = el(app, "uploadEnabledToggle")
         toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
         XCTAssertEqual(toggle.value as? String, "1")
@@ -296,31 +366,72 @@ final class SleepGuardUITests: XCTestCase {
         waitLabel(el(app, "uploadStatus"), contains: "成功")
     }
 
-    /// 對照組：負責警報的那台開著上傳，停止監控就會上傳當晚紀錄。
+    /// 對照組：兒子那台開著上傳，停止監控就會上傳主紀錄和兒子那台的附檔（代號 111111）。
     @MainActor
     func testAlarmMachineUploadOnUploadsNight() {
         let app = launch("cpapLeak", extra: ["-cpap", "-uploadReady"])
+        startMonitoring(app)
+        waitLabel(el(app, "cpapRow"), contains: "送氣中")
+        app.buttons["stopButton"].tap()
+        XCTAssertTrue(app.buttons["startButton"].waitForExistence(timeout: 10))
+        openUploadSettings(app)
+        waitLabel(el(app, "uploadStatus"), contains: "成功")
+        waitLabel(el(app, "uploadLog"), contains: "-111111")
+    }
+
+    /// 兒子那台關掉上傳：它的呼吸器紀錄不能上雲；主紀錄（血氧＋插座）照上傳總開關照傳。
+    @MainActor
+    func testAlarmMachineUploadOffKeepsNightLocal() {
+        let app = launch("cpapLeak", extra: ["-cpap", "-uploadReady", "-cpapNoUpload"])
+        startMonitoring(app)
+        waitLabel(el(app, "cpapRow"), contains: "送氣中")
+        app.buttons["stopButton"].tap()
+        XCTAssertTrue(app.buttons["startButton"].waitForExistence(timeout: 10))
+        openUploadSettings(app)
+        waitLabel(el(app, "uploadStatus"), contains: "成功")
+        let log = el(app, "uploadLog")
+        XCTAssertTrue(log.waitForExistence(timeout: 10))
+        XCTAssertFalse(log.label.contains("-111111"), "關掉上傳的那台不能上雲：\(log.label)")
+    }
+
+    /// 資料夾方式：停止監控後把當晚紀錄寫進選好的 Google Drive 資料夾（假寫入器，資料夾「紀錄」）。
+    @MainActor
+    func testFolderUploadWritesNight() {
+        let app = launch("normal", extra: ["-uploadFolderReady"])
         startMonitoring(app)
         app.buttons["stopButton"].tap()
         XCTAssertTrue(app.buttons["startButton"].waitForExistence(timeout: 10))
         openUploadSettings(app)
         waitLabel(el(app, "uploadStatus"), contains: "成功")
+        waitLabel(el(app, "uploadFolderName"), contains: "紀錄")
     }
 
-    /// 負責警報的那台關掉上傳：當晚主紀錄（含它的呼吸器數值）不能上雲（審查 I1）。
+    /// 資料夾失效（被刪、權限沒了）：狀態寫「請重新選擇資料夾」，警報照常。
     @MainActor
-    func testAlarmMachineUploadOffKeepsNightLocal() {
-        let app = launch("cpapLeak", extra: ["-cpap", "-uploadReady", "-cpapNoUpload"])
+    func testFolderFailureShowsReason() {
+        let app = launch("lowSpO2", extra: ["-uploadFolderBroken"])
         startMonitoring(app)
-        app.buttons["stopButton"].tap()
+        let overlay = el(app, "alarmOverlay")
+        XCTAssertTrue(overlay.waitForExistence(timeout: 60))
+        app.buttons["ackButton"].tap()
+        XCTAssertTrue(overlay.waitForNonExistence(timeout: 10))
+        let stop = app.buttons["stopButton"]
+        XCTAssertTrue(stop.waitForExistence(timeout: 10))
+        stop.tap()
         XCTAssertTrue(app.buttons["startButton"].waitForExistence(timeout: 10))
         openUploadSettings(app)
-        let status = el(app, "uploadStatus")
-        XCTAssertTrue(status.waitForExistence(timeout: 10))
-        // 上傳是非同步的：等 10 秒讓它有機會發生，之後狀態仍須是「尚未上傳」。
-        XCTAssertFalse(XCTWaiter().wait(for: [XCTNSPredicateExpectation(
-            predicate: NSPredicate(format: "label CONTAINS %@", "上次上傳"), object: status)], timeout: 10) == .completed)
-        waitLabel(status, contains: "尚未上傳")
+        waitLabel(el(app, "uploadStatus"), contains: "請重新選擇資料夾")
+    }
+
+    /// 「寫入測試檔」按鈕：選好資料夾後可以先試寫一個小檔。
+    @MainActor
+    func testFolderTestButton() {
+        let app = launch("normal", extra: ["-uploadFolderReady"])
+        openUploadSettings(app)
+        let button = el(app, "uploadFolderTestButton")
+        XCTAssertTrue(button.waitForExistence(timeout: 10))
+        button.tap()
+        waitLabel(el(app, "uploadStatus"), contains: "寫入成功")
     }
 
     /// 監控中 App 被關掉：重開後提示「意外中斷」。一按開始就已建檔，所以不到第一個 5 分鐘被關掉也有紀錄可指。
