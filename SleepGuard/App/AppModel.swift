@@ -10,9 +10,10 @@ final class AppModel {
     private(set) var now: Double = 0
     private(set) var ringStatusText = "未連線"
     private(set) var plugError: String?
-    private(set) var cpapStatusText = "未啟用"
-    /// 只記錄的呼吸器（Kevin、太太）：監控頁每台一列，只顯示、不警報。
+    /// 每台已配對的呼吸器：監控頁一台一列（只記錄的名字後面標「（只記錄）」）。
     private(set) var cpapRows: [CpapRow] = []
+    /// 警報畫面要顯示的標題（所有來源正在響的，等級高的在前；呼吸器的前面加名字）。
+    private(set) var ringingTitles: [String] = []
     private(set) var warnings: [String] = []
     private(set) var recentWatts: [Double] = []
     var preflightItems: [PreflightItem] = []
@@ -25,22 +26,20 @@ final class AppModel {
     private(set) var interruptedNotice: String?
     var showPreflight = false
 
+    /// 變更即存；監控中改的設定下次按開始才生效。
     var settings: AlarmSettings {
-        didSet {
-            env.settingsStore.save(settings)
-            session.update(settings: effectiveSettings)
-            env.alarm.setSounds(urgent: settings.urgentSound, warning: settings.warningSound)
-        }
+        didSet { env.settingsStore.save(settings) }
     }
 
     let env: AppEnvironment
+    /// 主監控：血氧戒指＋插座（＋手機電量）。
     private var session: MonitorSession
     private var ring: RingSource?
     private var plug: PlugSource?
-    /// 負責警報的那台（數值進 MonitorSession）。
-    private var cpap: CpapSource?
-    /// 只記錄的呼吸器：各自一份夜間紀錄，不進 MonitorSession。
-    private var extraCpaps: [ExtraCpap] = []
+    /// 每台呼吸器各自一個監控（響警報或只記錄由那台的勾選決定）。
+    private var cpapRuns: [CpapRun] = []
+    /// 目前手機正在播的那一項警報（nil＝沒在響）。
+    private var playing: RingingAlarm?
     /// 按開始時的呼吸器清單（監控中改清單，下次開始才生效）。
     private var runMachines = CpapMachines()
     /// 當晚要上傳的檔名（主檔＋勾選上傳的附檔）；停止後補傳也用這份。
@@ -55,29 +54,27 @@ final class AppModel {
         uploadConfig = env.uploadStore.load()
         // `-uploadReady`：UI 測試直接填好上傳設定（假上傳器，金鑰 test-key 會成功）。
         if env.isUITest, ProcessInfo.processInfo.arguments.contains("-uploadReady") {
-            uploadConfig = UploadConfig(enabled: true, url: "https://example.invalid/exec", key: "test-key")
+            uploadConfig = UploadConfig(enabled: true, method: .appsScript, url: "https://example.invalid/exec", key: "test-key")
         }
         uploadStatus = env.uploadStore.status
         var s = env.settingsStore.load()
         if env.isUITest {
             s.plugEnabled = true
-            // `-cpap`：UI 測試開啟呼吸器藍牙（假呼吸器照情境腳本送數值）。
-            s.cpapEnabled = ProcessInfo.processInfo.arguments.contains("-cpap")
+            // `-ringRecordOnly`：戒指只記錄、不響。
+            if ProcessInfo.processInfo.arguments.contains("-ringRecordOnly") { s.ringAlarm.alarms = false }
         }
         settings = s
-        session = MonitorSession(settings: env.cpapStore.machines.effective(s))
+        session = MonitorSession(settings: s.mainSession)
         now = env.clock.now()
         warnings = env.checks.warnings()
-        env.alarm.setSounds(urgent: s.urgentSound, warning: s.warningSound)
         checkInterruptedNight()
+        refreshCpapRows()
     }
 
     var isMonitoring: Bool { snapshot.isMonitoring }
 
-    /// 實際用來判斷警報的設定：沒有勾選「警報」的呼吸器時，呼吸器藍牙警報一律關閉。
-    private var effectiveSettings: AlarmSettings {
-        (isMonitoring ? runMachines : env.cpapStore.machines).effective(settings)
-    }
+    /// 有沒有正在響的警報（任一來源）。
+    var isAlarming: Bool { !ringingTitles.isEmpty }
 
     /// 「開始監控」：先顯示檢查清單。
     func requestStart() {
@@ -91,8 +88,10 @@ final class AppModel {
         let t = env.clock.now()
         let tz = TimeZone.current.secondsFromGMT()
         runMachines = env.cpapStore.machines
-        session.update(settings: runMachines.effective(settings))
+        let anyOn = settings.anyAlarmOn(machines: runMachines)
+        session.update(settings: settings.mainSession, muted: settings.mainMuted(anyAlarmOn: anyOn))
         session.start(at: t, tzOffsetSeconds: tz)
+        playing = nil
         lastLogSave = t
         uploadScheduler.reset(at: t)
         recentWatts = []
@@ -114,25 +113,17 @@ final class AppModel {
             plug = p
             p.start()
         }
-        if settings.cpapEnabled {
-            if let m = runMachines.alarmMachine {
-                let c = env.makeCpap(m)
-                c.onSample = { [weak self] s in self?.cpapSample(s) }
-                cpap = c
-                c.start()
+        for m in runMachines.list {
+            var ms = MonitorSession(settings: settings.cpapSession, muted: m.mutedKinds, label: m.name)
+            ms.start(at: t, tzOffsetSeconds: tz)
+            let run = CpapRun(machine: m, source: env.makeCpap(m), session: ms)
+            run.source.onSample = { [weak self, weak run] s in
+                guard let self, let run else { return }
+                self.handle(run.session.cpapSample(s, at: self.env.clock.now()))
+                self.refreshCpapRows()
             }
-            for m in runMachines.recordOnly {
-                let e = ExtraCpap(machine: m, source: env.makeCpap(m),
-                                  log: NightLog(startedAt: session.log.startedAt, tzOffsetSeconds: tz))
-                e.source.onSample = { [weak self, weak e] s in
-                    guard let self, let e else { return }
-                    e.log.append(cpap: s, at: self.env.clock.now())
-                    e.last = s
-                    e.lastAt = self.env.clock.now()
-                }
-                extraCpaps.append(e)
-                e.source.start()
-            }
+            cpapRuns.append(run)
+            run.source.start()
         }
         snapshot = session.snapshot
         interruptedNotice = nil
@@ -147,33 +138,37 @@ final class AppModel {
 
     func stop() {
         let t = env.clock.now()
-        perform(session.stop(at: t))
+        _ = session.stop(at: t)
+        for r in cpapRuns { _ = r.session.stop(at: t) }
+        reconcileSound()
         saveLog()
         env.activeNight.name = nil
-        if uploadConfig.isReady, session.log.rows.count > 0, !nightUploadNames.isEmpty, uploadScheduler.beginOrQueue() {
+        if uploadConfig.isReady, !nightUploadNames.isEmpty, uploadScheduler.beginOrQueue() {
             uploadNights(nightUploadNames)
         }
         ring?.stop(); ring = nil
         plug?.stop(); plug = nil
-        cpap?.stop(); cpap = nil
-        for e in extraCpaps { e.source.stop() }
-        extraCpaps = []
+        for r in cpapRuns { r.source.stop() }
+        cpapRuns = []
         tickTask?.cancel(); tickTask = nil
         env.watchdog.disarm()
         env.keepAlive.end()
         snapshot = session.snapshot
         ringStatusText = "未連線"
-        refreshCpapStatus()
         refreshCpapRows()
     }
 
+    /// 「我知道了」：所有來源正在響的一起確認。
     func acknowledge() {
-        perform(session.acknowledgeAll(at: env.clock.now()))
+        let t = env.clock.now()
+        _ = session.acknowledgeAll(at: t)
+        for r in cpapRuns { _ = r.session.acknowledgeAll(at: t) }
+        reconcileSound()
         snapshot = session.snapshot
     }
 
     func testAlarm() {
-        env.alarm.startAlarm(.urgent)
+        env.alarm.startAlarm(.urgent, sound: settings.ringAlarm.urgentSound)
         Task { @MainActor [weak self] in
             try? await Task.sleep(for: .seconds(3))
             guard let self, self.snapshot.ringing.isEmpty else { return }
@@ -186,41 +181,19 @@ final class AppModel {
     // MARK: - 事件
 
     private func ringReading(_ r: RingReading) {
-        perform(session.ringReading(r, at: env.clock.now()))
+        handle(session.ringReading(r, at: env.clock.now()))
         snapshot = session.snapshot
         refreshRingStatus()
     }
 
     private func ringDisconnected() {
-        perform(session.ringDisconnected(at: env.clock.now()))
+        handle(session.ringDisconnected(at: env.clock.now()))
         snapshot = session.snapshot
         refreshRingStatus()
     }
 
-    private func cpapSample(_ s: CpapSample) {
-        perform(session.cpapSample(s, at: env.clock.now()))
-        snapshot = session.snapshot
-        refreshCpapStatus()
-    }
-
-    private func refreshCpapStatus() {
-        guard snapshot.isMonitoring, settings.cpapEnabled else {
-            cpapStatusText = settings.cpapEnabled ? "未連線" : "未啟用"
-            return
-        }
-        guard runMachines.alarmMachine != nil else {
-            cpapStatusText = "沒有負責警報的呼吸器（只記錄）"
-            return
-        }
-        if let at = snapshot.lastCpapAt, env.clock.now() - at < 10, snapshot.cpap != .unknown {
-            cpapStatusText = snapshot.cpap.title
-        } else {
-            cpapStatusText = cpap?.statusText ?? "未連線"
-        }
-    }
-
     private func plugSample(_ w: Double?) {
-        perform(session.plugSample(watts: w, at: env.clock.now()))
+        handle(session.plugSample(watts: w, at: env.clock.now()))
         snapshot = session.snapshot
         plugError = plug?.lastError
         if let w {
@@ -244,11 +217,12 @@ final class AppModel {
         let t = env.clock.now()
         now = t
         env.keepAlive.heartbeat()
-        perform(session.tick(at: t))
+        handle(session.tick(at: t))
+        for r in cpapRuns { handle(r.session.tick(at: t)) }
         if t - lastBatteryCheck >= 60 {
             lastBatteryCheck = t
             if let b = env.checks.phoneBattery() {
-                perform(session.phoneBattery(level: b.level, charging: b.charging, at: t))
+                handle(session.phoneBattery(level: b.level, charging: b.charging, at: t))
             }
             warnings = env.checks.warnings()
         }
@@ -261,19 +235,53 @@ final class AppModel {
         }
         snapshot = session.snapshot
         refreshRingStatus()
-        refreshCpapStatus()
         refreshCpapRows()
     }
 
-    private func perform(_ actions: [MonitorAction]) {
+    /// 執行某個監控回傳的通知與恢復提示；聲音不照單一監控的指示，而是看全部來源後決定（reconcileSound）。
+    private func handle(_ actions: [MonitorAction]) {
         for a in actions {
             switch a {
-            case .startAlarmSound(let level): env.alarm.startAlarm(level)
-            case .stopAlarmSound: env.alarm.stopAlarm()
+            case .startAlarmSound, .stopAlarmSound: break
             case .notify(let title, let body): env.alarm.notify(title: title, body: body)
             case .playRecoveredChime: env.alarm.chime()
             }
         }
+        reconcileSound()
+    }
+
+    /// 所有來源正在響的警報（帶各自的聲音）。
+    private func ringingAlarms() -> [RingingAlarm] {
+        var out: [RingingAlarm] = []
+        let main = session.snapshot
+        for k in main.ringing {
+            let src = AlarmKind.plugKinds.contains(k) ? settings.plugAlarm : settings.ringAlarm
+            out.append(RingingAlarm(source: "", kind: k, since: main.ringingSince[k] ?? 0, sound: src.sound(for: k.level)))
+        }
+        for r in cpapRuns {
+            let a = r.machine.alarm(defaults: settings)
+            for k in r.session.snapshot.ringing {
+                out.append(RingingAlarm(source: r.machine.name, kind: k, since: r.session.snapshot.ringingSince[k] ?? 0,
+                                        sound: a.sound(for: k.level)))
+            }
+        }
+        return out
+    }
+
+    /// 依全部來源決定要不要響、播誰的聲音（等級最高、同級最早響的那個）；也更新警報畫面的標題。
+    private func reconcileSound() {
+        let all = ringingAlarms()
+        ringingTitles = all.sorted { ($0.kind.level, -$0.since) > ($1.kind.level, -$1.since) }
+            .map { $0.source.isEmpty ? $0.kind.title : "\($0.source)：\($0.kind.title)" }
+        let pick = AlarmMixer.pick(all)
+        guard let pick else {
+            if playing != nil { env.alarm.stopAlarm(); playing = nil }
+            return
+        }
+        if playing?.sound != pick.sound || playing?.kind.level != pick.kind.level {
+            env.alarm.startAlarm(pick.kind.level, sound: pick.sound)
+        }
+        playing = pick
     }
 
     private func refreshRingStatus() {
@@ -331,7 +339,7 @@ final class AppModel {
         guard uploadConfig.isReady, !isMonitoring else { return }
         let all = env.logStore.listAll()
         let uploadTags = Set(env.cpapStore.machines.list.filter(\.upload).map(\.tag))
-        let mains = all.filter { !NightFileName.isExtra($0.name) && Self.uploadsMain(settings, env.cpapStore.machines) }
+        let mains = all.filter { !NightFileName.isExtra($0.name) }
             .map { (name: $0.name, endedAt: $0.endedAt) }
         let extras = all.filter { s in
             NightFileName.isExtra(s.name) && uploadTags.contains(String(s.name.dropFirst(NightFileName.base(of: s.name).count + 1)))
@@ -378,60 +386,57 @@ final class AppModel {
         let now = env.clock.now()
         env.logStore.save(session.log, endedAt: now, retention: settings.logRetentionNights)
         let base = LogStore.name(for: session.log.startedAt)
-        // 主檔含負責警報那台的呼吸器數值：那台關掉上傳時，主檔也留在手機（審查 I1）。
-        var names = Self.uploadsMain(settings, runMachines) ? [base] : []
-        // 只記錄的呼吸器：有收到資料才建檔（整晚沒連上就不會多一個空白的人）。
-        for e in extraCpaps where !e.log.rows.isEmpty {
-            env.logStore.save(e.log, endedAt: now, retention: settings.logRetentionNights, machine: e.machine)
-            if e.machine.upload { names.append(NightFileName.extra(base: base, tag: e.machine.tag)) }
+        // 主檔（血氧＋插座）照上傳總開關；每台呼吸器看自己的「上傳」勾選。
+        var names = [base]
+        // 呼吸器：有收到資料才建檔（整晚沒連上就不會多一個空白的人）。
+        for r in cpapRuns where !r.session.log.rows.isEmpty {
+            env.logStore.save(r.session.log, endedAt: now, retention: settings.logRetentionNights, machine: r.machine)
+            if r.machine.upload { names.append(NightFileName.extra(base: base, tag: r.machine.tag)) }
         }
         nightUploadNames = names
     }
 
-    /// 主檔要不要上傳：沒開呼吸器藍牙或沒有負責警報的那台＝照上傳總開關；有的話看那台的「上傳」勾選。
-    private static func uploadsMain(_ settings: AlarmSettings, _ machines: CpapMachines) -> Bool {
-        guard settings.cpapEnabled, let m = machines.alarmMachine else { return true }
-        return m.upload
-    }
-
-    private func refreshCpapRows() {
-        guard isMonitoring else { cpapRows = []; return }
-        let t = env.clock.now()
-        cpapRows = extraCpaps.map { e in
-            let fresh = e.lastAt.map { t - $0 < 10 } ?? false
-            let status: String
-            if fresh, let s = e.last {
-                status = (s.maskPressure ?? 0) >= settings.cpapRunPressure ? "送氣中" : "待機"
-            } else {
-                status = e.source.statusText
+    /// 監控頁的呼吸器列：監控中顯示各台狀態；沒監控時列出已配對的機器。
+    func refreshCpapRows() {
+        guard isMonitoring else {
+            cpapRows = env.cpapStore.machines.list.map {
+                CpapRow(id: $0.id, name: $0.name, recordOnly: !$0.alarms, status: "未監控", value: nil)
             }
-            return CpapRow(id: e.machine.id, name: e.machine.name, status: status,
-                           value: fresh ? e.last?.displayText : nil)
+            return
+        }
+        let t = env.clock.now()
+        cpapRows = cpapRuns.map { r in
+            let snap = r.session.snapshot
+            let fresh = snap.lastCpapAt.map { t - $0 < 10 } ?? false
+            let status = fresh && snap.cpap != .unknown ? snap.cpap.title : r.source.statusText
+            return CpapRow(id: r.machine.id, name: r.machine.name, recordOnly: !r.machine.alarms, status: status,
+                           value: fresh ? snap.lastCpap?.displayText : nil)
         }
     }
 }
 
-/// 監控頁上一台只記錄的呼吸器。
+/// 監控頁上一台呼吸器。
 struct CpapRow: Identifiable, Equatable {
     let id: String
     let name: String
+    let recordOnly: Bool
     let status: String
     let value: String?
+
+    var title: String { recordOnly ? "\(name)（只記錄）" : name }
 }
 
-/// 只記錄的呼吸器：連線來源＋當晚紀錄。
+/// 一台呼吸器的監控：連線來源＋自己的 MonitorSession（判斷與當晚紀錄）。
 @MainActor
-final class ExtraCpap {
+final class CpapRun {
     let machine: CpapMachine
     let source: CpapSource
-    var log: NightLog
-    var last: CpapSample?
-    var lastAt: Double?
+    var session: MonitorSession
 
-    init(machine: CpapMachine, source: CpapSource, log: NightLog) {
+    init(machine: CpapMachine, source: CpapSource, session: MonitorSession) {
         self.machine = machine
         self.source = source
-        self.log = log
+        self.session = session
     }
 }
 

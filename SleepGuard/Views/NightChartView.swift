@@ -287,7 +287,7 @@ struct NightDetailView: View {
         VStack(spacing: 0) {
             if !extras.isEmpty {
                 Picker("看誰", selection: $selected) {
-                    Text(model.env.cpapStore.machines.alarmMachine?.name ?? "主紀錄").tag(main.name)
+                    Text(model.env.cpapStore.machines.alarmMachines.first?.name ?? "主紀錄").tag(main.name)
                     ForEach(extras) { e in Text(e.machineName ?? e.name).tag(e.name) }
                 }
                 .pickerStyle(.segmented)

@@ -1,8 +1,8 @@
 # SleepGuard 進度斷點
 
 - status: IN_PROGRESS
-- last_active: 2026-12-13T00:30:00+08:00
-- current: 每個來源各自警報＋裝置管理＋Drive 資料夾。Task 1 開始（core 紅測試）。
+- last_active: 2026-12-13T01:20:00+08:00
+- current: 每個來源各自警報＋裝置管理＋Drive 資料夾。Task 1 完成（core 204/204）；Task 2 開始（App 每台一個 session）。
 - plan: docs/superpowers/plans/2026-12-12-per-source-alarms.md
 - spec: docs/superpowers/specs/2026-12-12-per-source-alarms-design.md
 - 前一案（三台呼吸器分開紀錄）：DONE，ios #53，plan 2026-12-12-cpap-multi.md
@@ -11,6 +11,9 @@
 ## 本案（per-source-alarms）紀錄
 - Pre-flight: Task 2/3/4 皆吃 Task 1 介面；Task 3 吃 Task 2 的 cpapRows；無衝突。
 - Ruling: 主檔不再含呼吸器，故主檔上傳只看上傳總開關（設計「主檔上傳開關保留」即總開關）— 主檔只剩血氧＋插座，沒有獨立開關的需要 — 若 Kevin 想只傳呼吸器不傳血氧，要再加開關。
+- Task 1: Ruling: 既有 DriveUploadTests 改為明確指定 method .appsScript — 設計把預設改成資料夾，舊測試測的是 Apps Script 規則 — 無。
+- Task 1: Ruling: acknowledgeAll 只在有「會響」的警報時才動作 — 只記錄的警報確認後不該送停止聲音／寫 acknowledged — 若只記錄的也要記確認時間，紀錄少一列。
+- Task 1: complete（commits fb788f1..1e29f44；core CI → 204/204）
 
 ## 完成紀錄
 - Task 1: complete（smoke 1）
@@ -70,3 +73,7 @@ Task 2: complete (gs 10/10)
 - Final: minor (deferred): M4 舊紀錄的主紀錄分頁用「現在」警報機器的名字
 - Final: minor (deferred): M5 主檔 json 寫入失敗時附檔不會被刪
 - Final: fixed I1 — testAlarmMachineUploadOffKeepsNightLocal RED(#52)→GREEN(#53)，suite core 188/188、ui 16/16
+- Task 2: Ruling: 紅燈與綠燈合併成一次 iOS CI — Task 1 拿掉 alarmMachine/recordOnly/effective 後 App 本來就編不過，單獨跑紅燈只會看到同樣的編譯錯誤 — 若新測試其實寫錯，要到綠燈那次才發現。
+- Task 2: Ruling: UploadStore.load() 暫時固定 method .appsScript — 資料夾方式與舊設定轉換在 Task 4 — Task 4 忘了改會讓資料夾方式讀不回來（Task 4 測試會抓到）。
+- Task 2: Ruling: 紀錄頁主分頁暫用第一台警報機名稱 — 分頁命名規則在 Task 3 — 無。
+- Task 2: Ruling: 主檔（血氧＋插座）一律照上傳總開關；呼吸器數值改存在各台自己的附檔 — 依 spec C — 舊版「警報那台關上傳時主檔也不上傳」的行為取消。

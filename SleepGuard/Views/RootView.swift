@@ -14,8 +14,8 @@ struct RootView: View {
                 SettingsView(model: model)
                     .tabItem { Label("設定", systemImage: "gearshape") }
             }
-            if !model.snapshot.ringing.isEmpty {
-                AlarmOverlay(kinds: model.snapshot.ringing, snapshot: model.snapshot) { model.acknowledge() }
+            if model.isAlarming {
+                AlarmOverlay(titles: model.ringingTitles, snapshot: model.snapshot) { model.acknowledge() }
                     .transition(.opacity)
             }
         }
@@ -28,7 +28,7 @@ struct RootView: View {
 
 /// 警報中：整個畫面變紅，顯示原因與「我知道了」大按鈕。
 struct AlarmOverlay: View {
-    let kinds: [AlarmKind]
+    let titles: [String]
     let snapshot: MonitorSnapshot
     let onAck: () -> Void
 
@@ -37,7 +37,7 @@ struct AlarmOverlay: View {
             Spacer()
             Image(systemName: "exclamationmark.triangle.fill")
                 .font(.system(size: 72))
-            Text(kinds.map(\.title).joined(separator: "\n"))
+            Text(titles.joined(separator: "\n"))
                 .font(.largeTitle.bold())
                 .multilineTextAlignment(.center)
                 .accessibilityIdentifier("alarmTitle")

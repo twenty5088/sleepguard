@@ -295,7 +295,7 @@ final class UploadStore {
     }
 
     func load() -> UploadConfig {
-        UploadConfig(enabled: defaults.bool(forKey: enabledKey),
+        UploadConfig(enabled: defaults.bool(forKey: enabledKey), method: .appsScript,
                      url: keychain.read("url") ?? "", key: keychain.read("key") ?? "")
     }
 

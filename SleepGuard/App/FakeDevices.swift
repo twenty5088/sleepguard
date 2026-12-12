@@ -118,12 +118,18 @@ final class FakeCpap: CpapSource {
     var onSample: ((CpapSample) -> Void)?
     var statusText = "搜尋呼吸器中"
     private let driver: FakeDriver
+    /// true＝模擬連不上（一直收不到數值）。
+    private let lost: Bool
 
-    init(driver: FakeDriver) { self.driver = driver }
+    init(driver: FakeDriver, lost: Bool = false) {
+        self.driver = driver
+        self.lost = lost
+    }
 
     func start() { driver.register(self); driver.attach() }
     func stop() { driver.detach() }
     func deliver(_ s: CpapSample) {
+        guard !lost else { return }
         statusText = "已連線：\(s.displayText)"
         onSample?(s)
     }
@@ -133,8 +139,7 @@ final class FakeCpap: CpapSource {
 @MainActor
 final class SilentAlarmOutput: AlarmOutput, KeepAliveControl {
     private(set) var log: [String] = []
-    func setSounds(urgent: AlarmSound, warning: AlarmSound) { log.append("sounds:\(urgent.rawValue),\(warning.rawValue)") }
-    func startAlarm(_ level: AlarmLevel) { log.append("start:\(level)") }
+    func startAlarm(_ level: AlarmLevel, sound: AlarmSound) { log.append("start:\(level),\(sound.rawValue)") }
     func preview(_ sound: AlarmSound) { log.append("preview:\(sound.rawValue)") }
     func stopAlarm() { log.append("stop") }
     func chime() { log.append("chime") }

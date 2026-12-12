@@ -77,6 +77,10 @@ struct AppEnvironment {
                 if arguments.contains("-cpapNoAlarm") {
                     machines.setAlarms("00000000-0000-0000-0000-000000000001", on: false)
                 }
+                // `-cpapExtraAlarms`：Kevin 那台也響警報。
+                if arguments.contains("-cpapExtraAlarms") {
+                    machines.setAlarms("00000000-0000-0000-0000-000000000002", on: true)
+                }
             }
             cpapStore.replaceForUITest(machines)
             return AppEnvironment(
@@ -85,7 +89,11 @@ struct AppEnvironment {
                 tickInterval: .milliseconds(100),
                 makeRing: { FakeRing(driver: driver) },
                 makePlug: { _ in FakePlug(driver: driver) },
-                makeCpap: { _ in FakeCpap(driver: driver) },
+                // `-cpapExtraLost`：Kevin 那台一直連不上。
+                makeCpap: { m in
+                    FakeCpap(driver: driver, lost: arguments.contains("-cpapExtraLost")
+                             && m.id == "00000000-0000-0000-0000-000000000002")
+                },
                 cpapStore: cpapStore,
                 alarm: audio,
                 keepAlive: audio,

@@ -41,9 +41,8 @@ protocol NightUploading: AnyObject {
 
 @MainActor
 protocol AlarmOutput: AnyObject {
-    /// 依等級選用的警報聲（設定頁變更時立即套用）。
-    func setSounds(urgent: AlarmSound, warning: AlarmSound)
-    func startAlarm(_ level: AlarmLevel)
+    /// 開始（或換成）某個聲音的警報；已在播同一個聲音就繼續播。
+    func startAlarm(_ level: AlarmLevel, sound: AlarmSound)
     func stopAlarm()
     /// 設定頁試聽（播一次 3 秒；警報響著時不播）。
     func preview(_ sound: AlarmSound)

@@ -80,9 +80,9 @@ final class SleepGuardUITests: XCTestCase {
     func testCpapLeakAlarm() {
         let app = launch("cpapLeak", extra: ["-cpap"])
         startMonitoring(app)
-        waitLabel(el(app, "cpapStatus"), contains: "送氣中")
+        waitLabel(el(app, "cpapRow"), contains: "送氣中")
         XCTAssertTrue(el(app, "alarmOverlay").waitForExistence(timeout: 60))
-        waitLabel(el(app, "alarmTitle"), contains: "面罩大量漏氣")
+        waitLabel(el(app, "alarmTitle"), contains: "兒子：面罩大量漏氣")
     }
 
     /// 三台版：只記錄的呼吸器（Kevin）在監控頁有自己一列，負責警報的那台照常響。
@@ -90,11 +90,13 @@ final class SleepGuardUITests: XCTestCase {
     func testRecordOnlyMachineShowsRowAlarmMachineStillAlarms() {
         let app = launch("cpapLeak", extra: ["-cpap", "-cpapExtra"])
         startMonitoring(app)
-        waitLabel(el(app, "cpapStatus"), contains: "送氣中")
         waitLabel(el(app, "cpapRow"), contains: "送氣中")
+        XCTAssertEqual(app.descendants(matching: .any).matching(identifier: "cpapRow").count, 2)
         XCTAssertTrue(app.staticTexts["Kevin（只記錄）"].exists)
+        XCTAssertTrue(app.staticTexts["兒子"].exists)
         XCTAssertTrue(el(app, "alarmOverlay").waitForExistence(timeout: 60))
-        waitLabel(el(app, "alarmTitle"), contains: "面罩大量漏氣")
+        waitLabel(el(app, "alarmTitle"), contains: "兒子：面罩大量漏氣")
+        XCTAssertFalse(el(app, "alarmTitle").label.contains("Kevin"), "只記錄的 Kevin 不能出現在警報畫面")
     }
 
     /// 每台都只記錄：同樣大量漏氣，呼吸器藍牙不響任何警報。
@@ -102,11 +104,30 @@ final class SleepGuardUITests: XCTestCase {
     func testRecordOnlyMachinesNeverAlarm() {
         let app = launch("cpapLeak", extra: ["-cpap", "-cpapExtra", "-cpapNoAlarm"])
         startMonitoring(app)
-        waitLabel(el(app, "cpapStatus"), contains: "只記錄")
         waitLabel(el(app, "cpapRow"), contains: "送氣中")
+        XCTAssertTrue(app.staticTexts["兒子（只記錄）"].exists)
         XCTAssertEqual(app.descendants(matching: .any).matching(identifier: "cpapRow").count, 2)
         // 漏氣從虛擬 120 秒開始、15 秒就會警報（約實際 14 秒）；等實際 30 秒都不能出現。
         XCTAssertFalse(el(app, "alarmOverlay").waitForExistence(timeout: 30))
+    }
+
+    /// 戒指設成只記錄：血氧照樣顯示，血氧過低也不響。
+    @MainActor
+    func testRingRecordOnlyNeverAlarms() {
+        let app = launch("lowSpO2", extra: ["-ringRecordOnly"])
+        startMonitoring(app)
+        waitLabel(el(app, "spo2Value"), contains: "8")
+        // 血氧 86% 從虛擬 100 秒開始、10 秒就會警報（約實際 11 秒）；等實際 30 秒都不能出現。
+        XCTAssertFalse(el(app, "alarmOverlay").waitForExistence(timeout: 30))
+    }
+
+    /// Kevin 那台斷線（也開著警報）時，兒子那台拔面罩照樣響，而且畫面標出是兒子。
+    @MainActor
+    func testOtherMachineAlarmsWhileOneLost() {
+        let app = launch("cpapLeak", extra: ["-cpap", "-cpapExtra", "-cpapExtraAlarms", "-cpapExtraLost"])
+        startMonitoring(app)
+        XCTAssertTrue(el(app, "alarmOverlay").waitForExistence(timeout: 60))
+        waitLabel(el(app, "alarmTitle"), contains: "兒子：面罩大量漏氣")
     }
 
     /// 紀錄頁：同一晚可以切換看 Kevin 的呼吸器紀錄。

@@ -38,14 +38,10 @@ struct MonitorView: View {
                               extra: batteryText, id: "ringStatus")
                     statusRow(icon: "wind", title: "呼吸器", value: therapyText,
                               extra: wattsText, id: "therapyStatus")
-                    if model.settings.cpapEnabled {
-                        statusRow(icon: "lungs", title: "呼吸器藍牙", value: model.cpapStatusText,
-                                  extra: cpapValueText, id: "cpapStatus")
-                        // 只記錄的呼吸器（Kevin、太太）：只顯示狀態，不會響警報。
-                        ForEach(model.cpapRows) { row in
-                            statusRow(icon: "lungs", title: "\(row.name)（只記錄）", value: row.status,
-                                      extra: row.value, id: "cpapRow")
-                        }
+                    // 每台呼吸器一列；只記錄的標「（只記錄）」，不會響警報。
+                    ForEach(model.cpapRows) { row in
+                        statusRow(icon: "lungs", title: row.title, value: row.status,
+                                  extra: row.value, id: "cpapRow")
                     }
                     if model.isMonitoring {
                         Text(lastSeenText)
@@ -90,12 +86,6 @@ struct MonitorView: View {
         guard model.isMonitoring, let r = model.snapshot.lastReading,
               let at = model.snapshot.lastReadingAt, model.now - at < 10 || model.now == 0 else { return nil }
         return r
-    }
-
-    private var cpapValueText: String? {
-        guard model.isMonitoring, let s = model.snapshot.lastCpap,
-              let at = model.snapshot.lastCpapAt, model.now - at < 10 || model.now == 0 else { return nil }
-        return s.displayText
     }
 
     private var spo2Text: String {

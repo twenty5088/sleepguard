@@ -12,10 +12,9 @@ final class AlarmPlayer: NSObject, AlarmOutput, KeepAliveControl {
     private var alarm: AVAudioPlayer?
     private var chimePlayer: AVAudioPlayer?
     private var previewPlayer: AVAudioPlayer?
-    private var urgentSound = AlarmSound.fallback
-    private var warningSound = AlarmSound.fallback
-    /// 目前警報播的是哪個等級、哪個音檔（等級升高或換聲音時要換播放器）。
+    /// 目前警報播的是哪個等級、哪個聲音、哪個音檔（換聲音時要換播放器）。
     private var alarmLevel: AlarmLevel?
+    private var alarmSound: AlarmSound?
     private var alarmFile: String?
     private var keepingAlive = false
     private var alarming = false
@@ -56,19 +55,14 @@ final class AlarmPlayer: NSObject, AlarmOutput, KeepAliveControl {
 
     // MARK: AlarmOutput
 
-    func setSounds(urgent: AlarmSound, warning: AlarmSound) {
-        urgentSound = urgent
-        warningSound = warning
-    }
-
-    func startAlarm(_ level: AlarmLevel) {
+    /// 要播哪個來源的哪個聲音由 AppModel 看全部來源後決定（AlarmMixer），這裡照著播。
+    func startAlarm(_ level: AlarmLevel, sound: AlarmSound) {
         alarming = true
         activate()
         previewPlayer?.stop()
-        // 已在響較高等級時不降級；等級升高（例如注意 → 緊急）就換成緊急的聲音。
-        let effective = max(level, alarmLevel ?? level)
-        alarmLevel = effective
-        let file = (effective == .urgent ? urgentSound : warningSound).fileName
+        alarmLevel = level
+        alarmSound = sound
+        let file = sound.fileName
         if alarm == nil || alarmFile != file {
             alarm?.stop()
             // 選定的音檔讀不到時，改用原本的嗶聲，確保一定會響。
@@ -86,6 +80,7 @@ final class AlarmPlayer: NSObject, AlarmOutput, KeepAliveControl {
     func stopAlarm() {
         alarming = false
         alarmLevel = nil
+        alarmSound = nil
         alarm?.stop()
     }
 
@@ -157,7 +152,7 @@ final class AlarmPlayer: NSObject, AlarmOutput, KeepAliveControl {
 
     private func resume() {
         if keepingAlive { begin() }
-        if alarming { startAlarm(alarmLevel ?? .urgent) }
+        if alarming { startAlarm(alarmLevel ?? .urgent, sound: alarmSound ?? .fallback) }
     }
 }
 

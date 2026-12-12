@@ -34,23 +34,22 @@ final class DeviceChecks: DeviceChecking {
             items.append(PreflightItem(id: "plugconfig", title: "插座連線已設定",
                                        detail: ok ? "IP 與 Tapo 帳密已填" : "尚未填 IP 或帳密：插座無法監控，會出現「插座連不上」警報", ok: ok))
         }
-        if settings.cpapEnabled {
-            let paired = cpapStore.paired
-            let names = paired.map { $0.alarms ? "\($0.name)（警報）" : $0.name }.joined(separator: "、")
+        let machines = cpapStore.machines
+        if !machines.list.isEmpty {
+            let names = machines.list.map { $0.alarms ? "\($0.name)（警報）" : "\($0.name)（只記錄）" }.joined(separator: "、")
             items.append(PreflightItem(id: "cpappair", title: "呼吸器藍牙已配對",
-                                       detail: paired.isEmpty ? "尚未配對任何呼吸器：設定 → 呼吸器"
-                                           : "\(names)（myAir App 要保持解除配對）", ok: !paired.isEmpty))
-            // 以清單上的警報勾選為準（跟實際警報判斷一致），再看它有沒有金鑰。
-            if let alarm = cpapStore.machines.alarmMachine {
-                if cpapStore.credentials(for: alarm.id) == nil {
-                    items.append(PreflightItem(id: "cpapalarm", title: "負責警報的呼吸器可以連線",
-                                               detail: "「\(alarm.name)」的配對資料不見了，請重新配對，否則整晚會響「呼吸器藍牙斷線」",
-                                               ok: false))
-                }
-            } else if !cpapStore.machines.list.isEmpty {
-                items.append(PreflightItem(id: "cpapalarm", title: "有一台呼吸器負責警報",
-                                           detail: "目前每台都只記錄，呼吸器不會響任何警報", ok: nil))
+                                       detail: "\(names)（myAir App 要保持解除配對）", ok: true))
+            // 配對資料不見的機器：響警報的會整晚響斷線（擋下）；只記錄的只會缺紀錄（提醒）。
+            for m in machines.list where cpapStore.credentials(for: m.id) == nil {
+                items.append(PreflightItem(id: "cpapcred-\(m.id)", title: "「\(m.name)」可以連線",
+                                           detail: m.alarms ? "配對資料不見了，請重新配對，否則整晚會響「\(m.name)：呼吸器藍牙斷線」"
+                                               : "配對資料不見了，請重新配對（只記錄，今晚不會有這台的紀錄）",
+                                           ok: m.alarms ? false : nil))
             }
+        }
+        if !settings.anyAlarmOn(machines: machines) {
+            items.append(PreflightItem(id: "noalarm", title: "今晚不會響任何警報",
+                                       detail: "戒指、插座與每台呼吸器都設成只記錄（設定 → 裝置）", ok: nil))
         }
         if let days = Self.daysUntilProfileExpiry() {
             items.append(PreflightItem(id: "profile", title: "App 簽章有效",
