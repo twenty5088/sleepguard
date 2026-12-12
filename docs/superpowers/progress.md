@@ -1,7 +1,7 @@
 # SleepGuard 進度斷點
 
 - status: IN_PROGRESS
-- last_active: 2026-12-13T07:48:44+08:00
+- last_active: 2026-12-13T07:58:08+08:00
 - current: 每個來源各自警報＋裝置管理＋Drive 資料夾。Task 1 完成（core 204/204）；Task 2 開始（App 每台一個 session）。
 - plan: docs/superpowers/plans/2026-12-12-per-source-alarms.md
 - spec: docs/superpowers/specs/2026-12-12-per-source-alarms-design.md
@@ -83,3 +83,4 @@ Task 2: complete (gs 10/10)
 - Task 3+4: Ruling: 兩個任務的實作合併一個 commit、一次綠燈 CI — Stores.swift 同時含兩任務的修改 — 審查時較難分辨哪段屬哪個任務。
 - Task 4: Ruling: NightFolderWriting.choose 回 Result<String, FolderError>（計畫寫 UploadFailure，但專案沒有這個型別）— 只是命名 — 無。
 - Task 2: Ruling: 上傳紀錄測試改用 UI 測試專用的 uploadLog（列出假上傳器收到的檔名）— 主檔照總開關上傳後，只看狀態文字分不出呼吸器附檔有沒有上傳 — 正式版不顯示。
+- Task 3+4: 綠燈 CI #58 編譯失敗 2 處（Ports 重複 @MainActor、AlarmMark 要寫 NightChart.AlarmMark），已修。

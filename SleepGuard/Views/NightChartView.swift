@@ -261,7 +261,7 @@ struct NightChartView: View {
     }
 
     /// 只記錄（未響）的灰色；有響的緊急紅、注意橘。
-    static func color(_ a: AlarmMark) -> Color {
+    static func color(_ a: NightChart.AlarmMark) -> Color {
         a.silent ? .gray : (a.kind.level == .urgent ? .red : .orange)
     }
 
