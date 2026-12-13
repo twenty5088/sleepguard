@@ -46,9 +46,9 @@ private struct FakeMachine {
                 if method == "Get" {
                     getParams = o["params"] as? [String] ?? []
                     if let v = getValues {
-                        reply += encrypted(["jsonrpc": "1.0", "id": id, "result": v])
+                        reply += self.encrypted(["jsonrpc": "1.0", "id": id, "result": v])
                     } else {
-                        reply += encrypted(["jsonrpc": "1.0", "id": id,
+                        reply += self.encrypted(["jsonrpc": "1.0", "id": id,
                                             "error": ["code": -11001, "message": "InvalidObject"]])
                     }
                     continue
