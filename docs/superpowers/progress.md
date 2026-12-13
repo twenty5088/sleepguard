@@ -1,8 +1,8 @@
 # SleepGuard 進度斷點
 
-- status: IN_PROGRESS
-- last_active: 2026-12-13T17:47:58+08:00
-- current: 電腦中繼 Task 2–4 綠燈（core CI）→ Task 5 App 連電腦。
+- status: WAITING_KEVIN
+- last_active: 2026-12-13T19:56:38+08:00
+- current: 電腦中繼程式完成（ios #82 全綠，dist/SleepGuard-v82.ipa）；等 Kevin 同意電腦端安裝步驟與實機測試。
 - plan: docs/superpowers/plans/2026-12-13-pc-hub.md
 - spec: docs/superpowers/specs/2026-12-13-pc-hub-design.md
 - 前一案（三台呼吸器分開紀錄）：DONE，ios #53，plan 2026-12-12-cpap-multi.md
@@ -138,3 +138,35 @@ Task 2: complete (gs 10/10)
   - Ruling: 機器清單放本機 `<HubDir>\machines.txt`（序號尾數,名字,配對檔），不進 git — 公開 repo 不能有真實序號 — 錯了的代價：Kevin 要多建一個檔（我可代寫，只含序號與名字）。
   - Ruling: hub_setup 密碼至少 10 字 — 信封放在公開網路上，PBKDF2 10 萬次之外再擋弱密碼 — 錯了的代價：Kevin 要想長一點的密碼。
   - Ruling: 通道沿用 Invest 的做法（改名 cloudflared-sleep.exe 免被 bike-guard 一起關、--no-autoupdate、Tunnel not found×3 重開、5→300 秒退避）。
+
+## 電腦中繼 Task 2–5（2026-12-13）
+- Task 2–4: complete（commits 172772a..3c572d9；core #92 Linux：241 中只剩 Task 5 新增的 2 個紅，Hub 加密向量、快照、路線、分人門檻全過）
+- Task 2–4: Ruling: 舊測試 testSessionSettingsSplit 改設 thresholds[配戴者] — 設計改成血氧門檻分人，主監控讀配戴者門檻；舊的單一 spo2Low 只剩舊資料轉換用 — 若錯：設定頁舊的門檻 stepper 目前改的是舊欄位、不影響警報，Task 6 必須把 stepper 改綁分人門檻
+- Task 5: 紅燈 7f0b7cf（core #92：HubLinkTests 2 個因空殼失敗）；綠燈 f62b717
+- Task 5: Ruling: UI 紅燈不另跑一輪 iOS — 五個 UI 測試用的代號（cpapLinkHub、hubSettingsLink、cpapViewLive、-hubFake）在紅燈 commit 時 App 原始碼一個都沒有（grep 為空），而且核心紅燈時 iOS 流程不會跑到 UI — 若錯：測試本身寫錯會到綠燈才發現
+- Task 5: Ruling: 核心加 CpapMachines.setLink 與 MonitorSession(renamed:)／displayTitle — 設計第 67 行要求電腦那台斷線警報寫「連不到家裡電腦」 — 若錯：多一個核心參數
+- Task 5: Ruling: 電腦那台的前一晚報告「讀取時間」用手機收到的時間，不用電腦讀到的時間 — CpapSource.onReport 介面不帶時間 — 若錯：報告年齡最多差 10 分鐘
+- Task 5: Ruling: Gist 重讀冷卻 90 秒 — GitHub 未登入每小時 60 次 — 若錯：通道網址換了之後最多 90 秒連不上（上班時只看、不警報）
+- Task 5: complete（iOS #77 run 49096194454：core 241/241、UI 32/32，含 5 個家裡電腦流程）
+- Task 6: 紅燈 633e575（core #94：RingWearerTitleTests 3 個斷言因空殼失敗）；綠燈 1ab350d
+- Task 6: Ruling: 戒指警報標題做成「血氧戒指（名字）：警報」，用 MonitorSession.renamed 而不是另開欄位 — 跟電腦那台斷線改名同一套 — 若錯：通知標題比較長
+- Task 6: Ruling: 夜間紀錄的配戴者存在 LogStore.Summary（json）而不是 CSV — CSV 欄位給 OneDrive／電腦共用，不加欄 — 若錯：只看 CSV 不知道那晚誰戴
+- Task 6: Ruling: 夜間圖表與監控頁顏色改用配戴者門檻（計畫沒寫）— 否則改分人門檻後圖上的線還是舊值 — 若錯：無
+- Task 6: Ruling: 推 core 紅燈時意外觸發 iOS 並取消第 6 步的完整測試（同一個取消群組）；第 6 步那輪 core 243/243 已過，UI 改由最終這輪一起驗 — 若錯：第 6 步 UI 問題晚一輪發現
+- Final review (Opus 子代理，唯讀)：Critical 1、Important 3、Minor 8。
+- Final: fixed C1 電腦時鐘往回跳時舊批次每兩輪重播、拔面罩警報被蓋掉 — HubStateTests.testFeedSkipsFutureBatchesAfterClockJump RED→GREEN；電腦端 selftest「clock went back: future-stamped state is offline」RED→GREEN；worker 丟掉未來時間批次、「30 秒沒資料」改用 Stopwatch（只有編譯檢查，無單元測試）
+- Final: fixed I1 電腦緩衝區的舊樣本被當成現在的數值 — HubStateTests.testRecentDropsOldSamples RED→GREEN（App 用 HubFeed.recent，10 秒）
+- Final: fixed I2 worker 重開同一晚另開新檔 — selftest「restart resumes same night file」RED→GREEN，selftest 43/43
+- Final: fixed I3 只填 Gist ID、密碼不對時冷卻期間改說「還沒設定位址」 — UI testHubGistBadPasswordStays（紅燈未單獨跑 UI，Ruling 同 Task 5）
+- Final: minor (deferred): worker 重連時 >20 秒沒寫狀態檔，狀態會暫時顯示「電腦的連線程式沒有在跑」
+- Final: minor (deferred): 補資料時同一時間戳多筆樣本進圖表與手機紀錄（I1 修正後最多 10 秒份）
+- Final: minor (deferred): 設定頁門檻編輯預設是兒子，不是今晚配戴者（註解寫錯）
+- Final: minor (deferred): machines.txt 序號要填完整數字，只填尾數會每晚「家裡電腦沒有這台」（安裝時由我寫，填完整）
+- Final: minor (deferred): Keychain 開機未解鎖時讀密碼失敗會被記住到 App 重開
+- Final: minor (deferred): 開始前檢查沒有檢查家裡電腦的密碼／位址，且對電腦那台仍套用手機帳密檢查
+- Final: minor (deferred): start_hub.ps1 預設路徑含使用者名稱
+- Final: minor (deferred): start_hub.ps1 防重複啟動的比對在路徑有空白時會失效
+- Final: Ruling: testRingWearerChosen 在 #81 失敗是測試本身找錯列（UI 測試時鐘從 0 起算，這晚日期是 1970、排最後，firstMatch 拿到別的測試留下的紀錄）— 改成先清測試紀錄夾、用文字找自己那列；App 不改 — 若錯：無（#81 其他 34 個 UI、核心 245 全過）
+- Task 6: complete（ios #82：core 245/245、UI 35/35）
+- Task 9: 程式部分完成 — ios #82 run 49103379453 全綠（core 245、UI 35、無警告），IPA dist/SleepGuard-v82.ipa（3,152,821 bytes）；電腦 selftest 43/43
+- Task 9: 待 Kevin：電腦端安裝（Gist、hub_setup.ps1 密碼、machines.txt、防火牆 8765、不睡眠、看門狗）與實機測試
