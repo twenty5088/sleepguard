@@ -101,7 +101,9 @@ final class PerSourceAlarmTests: XCTestCase {
     }
 
     func testSessionSettingsSplit() {
-        var s = AlarmSettings(); s.plugEnabled = true; s.cpapEnabled = true; s.spo2Low = 88
+        // 血氧門檻改成分人（電腦中繼設計）：主監控用今晚配戴者的門檻。
+        var s = AlarmSettings(); s.plugEnabled = true; s.cpapEnabled = true
+        s.thresholds[s.ringWearer] = SpO2Thresholds(low: 88, lowSeconds: 10, crit: 85, critSeconds: 5)
         XCTAssertFalse(s.mainSession.cpapEnabled)
         XCTAssertTrue(s.mainSession.plugEnabled)
         XCTAssertEqual(s.mainSession.spo2Low, 88)
