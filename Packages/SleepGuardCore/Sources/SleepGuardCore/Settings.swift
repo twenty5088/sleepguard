@@ -51,6 +51,10 @@ public struct AlarmSettings: Codable, Equatable, Sendable {
     public var ringBatteryLow = 15
     public var logRetentionNights = 30
 
+    /// 今晚誰戴血氧戒指，以及每個人各自的血氧門檻（紅燈 stub：尚未存檔）。
+    public var ringWearer = RingWearer.son
+    public var thresholds = PersonThresholds()
+
     public init() {}
 
     enum CodingKeys: String, CodingKey, CaseIterable {
@@ -128,6 +132,9 @@ public extension AlarmSettings {
 }
 
 public extension AlarmSettings {
+    /// 套用今晚配戴者門檻的設定（紅燈 stub）。
+    func ringSession() -> AlarmSettings { self }
+
     /// 主監控（血氧戒指＋插座）用的設定：呼吸器改由每台各自的監控負責。
     var mainSession: AlarmSettings {
         var s = self

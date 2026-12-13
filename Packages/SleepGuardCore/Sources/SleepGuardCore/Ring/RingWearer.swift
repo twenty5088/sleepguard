@@ -1,0 +1,48 @@
+import Foundation
+
+/// 今晚誰戴血氧戒指。紅燈 stub。
+public enum RingWearer: String, Codable, CaseIterable, Sendable {
+    case son, kevin, wife
+    public var displayName: String { rawValue }
+}
+
+/// 一個人的血氧門檻。
+public struct SpO2Thresholds: Codable, Equatable, Sendable {
+    public var low = 90
+    public var lowSeconds: Double = 10
+    public var crit = 85
+    public var critSeconds: Double = 5
+
+    public init(low: Int = 90, lowSeconds: Double = 10, crit: Int = 85, critSeconds: Double = 5) {
+        self.low = low
+        self.lowSeconds = lowSeconds
+        self.crit = crit
+        self.critSeconds = critSeconds
+    }
+}
+
+/// 三個人各自的血氧門檻。
+public struct PersonThresholds: Codable, Equatable, Sendable {
+    public var son = SpO2Thresholds()
+    public var kevin = SpO2Thresholds()
+    public var wife = SpO2Thresholds()
+
+    public init() {}
+
+    public subscript(_ w: RingWearer) -> SpO2Thresholds {
+        get {
+            switch w {
+            case .son: son
+            case .kevin: kevin
+            case .wife: wife
+            }
+        }
+        set {
+            switch w {
+            case .son: son = newValue
+            case .kevin: kevin = newValue
+            case .wife: wife = newValue
+            }
+        }
+    }
+}

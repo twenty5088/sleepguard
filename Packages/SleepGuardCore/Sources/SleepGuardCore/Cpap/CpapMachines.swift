@@ -1,5 +1,10 @@
 import Foundation
 
+/// 呼吸器由誰連：手機藍牙或家裡電腦。
+public enum CpapLink: String, Codable, Sendable {
+    case phone, hub
+}
+
 /// 一台已配對的呼吸器（家裡最多 3 台：兒子、Kevin、太太）。
 public struct CpapMachine: Codable, Equatable, Identifiable, Sendable {
     /// 手機看到的藍牙識別碼（UUID 字串，每支手機不同）。
@@ -15,6 +20,8 @@ public struct CpapMachine: Codable, Equatable, Identifiable, Sendable {
     /// 這台的警報聲；nil＝沿用設定頁的預設聲音。
     public var urgentSound: AlarmSound?
     public var warningSound: AlarmSound?
+    /// 用手機藍牙連，還是由家裡電腦連（紅燈 stub：尚未存檔）。
+    public var link: CpapLink = .phone
 
     public init(id: String, name: String, bleName: String, alarms: Bool = false, upload: Bool = false) {
         self.id = id
