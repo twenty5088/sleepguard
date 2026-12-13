@@ -314,7 +314,8 @@ final class SleepGuardUITests: XCTestCase {
     /// 選 Kevin 戴戒指：血氧警報寫「血氧戒指（Kevin）」、紀錄列寫「血氧：Kevin」，重開 App 還記得。
     @MainActor
     func testRingWearerChosen() {
-        var app = launch("lowSpO2")
+        // `-seedNight plugOnly` 先清空測試紀錄夾（只留一晚沒戒指的假紀錄）；UI 測試時鐘從 0 起算，這晚會排在最後。
+        var app = launch("lowSpO2", extra: ["-seedNight", "plugOnly"])
         let picker = app.segmentedControls["ringWearerPicker"]
         XCTAssertTrue(picker.waitForExistence(timeout: 10))
         picker.buttons["Kevin"].tap()
@@ -329,9 +330,8 @@ final class SleepGuardUITests: XCTestCase {
         stop.tap()
         XCTAssertTrue(app.buttons["startButton"].waitForExistence(timeout: 10))
         app.tabBars.buttons["紀錄"].tap()
-        let row = app.buttons["nightRow"].firstMatch
-        XCTAssertTrue(row.waitForExistence(timeout: 20))
-        waitLabel(row, contains: "血氧：Kevin")
+        let row = app.buttons.matching(NSPredicate(format: "identifier == 'nightRow' AND label CONTAINS '血氧：Kevin'")).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 20), "紀錄列沒有「血氧：Kevin」")
         app.terminate()
         app = XCUIApplication()
         app.launchArguments = ["-uitest", "-scenario", "normal"]
