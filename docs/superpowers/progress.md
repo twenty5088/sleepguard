@@ -110,3 +110,9 @@ Task 2: complete (gs 10/10)
 - 綠燈 CI #67 仍缺 cpapLiveChart：判斷是 List 只產生畫面內的列（圖表與設定入口在下方），測試加 swipeUntil 往上滑。Ruling: 改測試而非改版面 — 實機使用者本來就會往下滑 — 若原因不是這個，下一輪會再失敗。
 - 證實：CI #67 xcresult 的畫面樹只有可見的 Cell（y=151 起），折線圖段落不在樹裡＝List 延遲產生；swipeUntil 修法對症。
 - 綠燈 CI #68 → core 211/211、UI 26/26、warnings 0 → dist/SleepGuard-v68.ipa（3,004,171 bytes）。審查：改動小，作者自查 Review Focus 5 項（未派最強模型審查）。
+
+## 呼吸器前一晚報告（2026-12-13）
+- Kevin：「是1.3，開始做進App」。spec docs/superpowers/specs/2026-12-13-cpap-report-design.md；plan docs/superpowers/plans/2026-12-13-cpap-report.md。
+- Ruling: 不在 As11Link 自動送 Get，由 CpapClient 串流開始後呼叫 requestReport — 既有握手測試斷言指令序列不變 — 若漏呼叫就沒報告（UI 測試會抓到）。
+- Ruling: 一次 Get 7 個變數，任一不存在整批失敗就沒報告 — Kevin 韌體 7 個都有 — 別的韌體可能整批讀不到（不影響警報）。
+- Ruling: 公開 repo 測試用虛構數值，不放 Kevin 實測值。

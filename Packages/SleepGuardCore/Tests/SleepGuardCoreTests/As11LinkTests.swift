@@ -10,6 +10,10 @@ private struct FakeMachine {
     var badServerProof = false
     var rejectSession = false
     var rejectStream = false
+    /// Get 的回答：nil＝回錯誤（模擬某韌體沒有這些變數）。
+    var getValues: [String: Any]? = ["_OUD": 372, "_PIN": 2.4, "_ASC": 1.1, "_HSC": 1.3,
+                                     "_CSC": 0.6, "_OSC": 0.5, "_LK9": 0.12]
+    private(set) var getParams: [String] = []
     private(set) var methods: [String] = []
     private(set) var plaintextMethods: [String] = []
 
@@ -39,6 +43,16 @@ private struct FakeMachine {
                       let method = o["method"] as? String, let id = (o["id"] as? NSNumber)?.intValue else { continue }
                 methods.append(method)
                 if !encrypted { plaintextMethods.append(method) }
+                if method == "Get" {
+                    getParams = o["params"] as? [String] ?? []
+                    if let v = getValues {
+                        reply += encrypted(["jsonrpc": "1.0", "id": id, "result": v])
+                    } else {
+                        reply += encrypted(["jsonrpc": "1.0", "id": id,
+                                            "error": ["code": -11001, "message": "InvalidObject"]])
+                    }
+                    continue
+                }
                 reply += respond(method, id: id, params: o["params"] as? [String: Any] ?? [:])
             }
         }
@@ -258,6 +272,54 @@ final class As11LinkTests: XCTestCase {
         out = link.receive(Fig.encode(vcid: As11Vcid.plainRx, payload: Array(#"{"jsonrpc":"2.0","id":99,"result":{}}"#.utf8)))
         XCTAssertTrue(out.send.isEmpty)
         XCTAssertEqual(link.phase, .resuming)
+    }
+
+    /// 把一次 Output 送給機器、收回應（每 20 位元組一段），合併結果。
+    private func exchange(_ link: inout As11Link, _ machine: inout FakeMachine, _ first: As11Link.Output)
+        -> As11Link.Output {
+        var all = As11Link.Output()
+        let reply = machine.handle(first.send)
+        var i = 0
+        while i < reply.count {
+            let o = link.receive(Array(reply[i..<min(i + 20, reply.count)]))
+            all.send += o.send
+            all.samples += o.samples
+            if let r = o.report { all.report = r }
+            i += 20
+        }
+        return all
+    }
+
+    func testRequestReportWhileStreaming() {
+        var machine = FakeMachine(passkey: "4821")
+        var link = As11Link(credentials: nil, passkey: "4821")
+        _ = run(&link, &machine)
+        let ask = link.requestReport()
+        XCTAssertEqual(ask.send.count, 1)
+        let got = exchange(&link, &machine, ask)
+        XCTAssertEqual(machine.methods.last, "Get")
+        XCTAssertEqual(machine.getParams, CpapReport.keys)
+        XCTAssertEqual(got.report?.usageMinutes, 372)
+        XCTAssertEqual(got.report?.ahi, 2.4)
+        XCTAssertEqual(link.phase, .streaming)
+    }
+
+    func testRequestReportBeforeStreamingSendsNothing() {
+        var link = As11Link(credentials: nil, pair: true)
+        XCTAssertTrue(link.requestReport().send.isEmpty)
+        _ = link.begin()
+        XCTAssertTrue(link.requestReport().send.isEmpty)
+    }
+
+    func testReportErrorKeepsStreaming() {
+        var machine = FakeMachine(passkey: "4821")
+        machine.getValues = nil
+        var link = As11Link(credentials: nil, passkey: "4821")
+        _ = run(&link, &machine)
+        let ask = link.requestReport()
+        let got = exchange(&link, &machine, ask)
+        XCTAssertNil(got.report)
+        XCTAssertEqual(link.phase, .streaming)
     }
 
     func testOnlyWhitelistedMethodsAreSent() {

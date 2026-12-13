@@ -29,6 +29,8 @@ public struct As11Link: Sendable {
         public var paired: As11Credentials?
         /// 沒有配對或配對已失效：要請使用者重新配對。
         public var needsPairing = false
+        /// 機器回答了前一晚報告（requestReport 的 Get）。
+        public var report: CpapReport?
         public init() {}
     }
 
@@ -184,6 +186,9 @@ public struct As11Link: Sendable {
             break
         }
     }
+
+    /// 讀前一晚報告（只在串流中送 Get；唯讀）。紅燈 stub。
+    public mutating func requestReport() -> Output { Output() }
 
     /// 使用者輸入機器螢幕上的 4 位數。
     public mutating func submitPasskey(_ code: String) -> Output {
