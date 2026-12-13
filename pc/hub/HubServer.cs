@@ -56,7 +56,9 @@ public static class HubServer
             m["name"] = s.ContainsKey("name") ? s["name"] : m["tag"];
             object report; s.TryGetValue("report", out report);
             m["report"] = report;
-            bool stale = now - Num(s.ContainsKey("updated") ? s["updated"] : null, 0) > StaleSeconds;
+            // 電腦時鐘往回跳時，跳之前寫的狀態檔時間會在「未來」：也當成過期。
+            double age = now - Num(s.ContainsKey("updated") ? s["updated"] : null, 0);
+            bool stale = age > StaleSeconds || age < -5;
             if (stale)
             {
                 m["status"] = "offline";

@@ -304,6 +304,10 @@ public static class As11
     static Dictionary<string, object> report;
     static double reportReadAt, lastStream;
     static string nightFile;
+    static bool nightResumed;
+    /// 不受校時影響的秒數（判斷「多久沒資料」用；電腦時鐘往回跳也不會變負的）。
+    static readonly System.Diagnostics.Stopwatch Mono = System.Diagnostics.Stopwatch.StartNew();
+    static double MonoNow() { return Mono.Elapsed.TotalSeconds; }
     static readonly object StateLock = new object();
     static readonly DateTime Epoch = new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc);
 
@@ -332,7 +336,7 @@ public static class As11
         double t = Now();
         lock (StateLock)
         {
-            lastStream = t;
+            lastStream = MonoNow();
             Batches.Add(new KeyValuePair<double, Dictionary<string, object>>(t, prms));
             status = "streaming"; statusText = "電腦連線中";
         }
@@ -365,6 +369,13 @@ public static class As11
         int n = cols.Values.Max(a => a.Length);
         Func<string, object[]> col = k => { object[] a; return cols.TryGetValue(k, out a) ? a : null; };
         var now = DateTime.Now;
+        if (!nightResumed)
+        {
+            // 程式重開（當機、看門狗重啟、電腦重開）時接回同一晚已開的檔，不另開新檔。
+            nightResumed = true;
+            try { nightFile = NightCsv.Resume(Directory.GetFiles(NightDir, "*.csv").Select(Path.GetFileName).ToArray(), now, Tag); }
+            catch (Exception ex) { Log("找同一晚的夜間檔失敗：" + ex.Message); }
+        }
         for (int i = 0; i < n; i++)
         {
             var local = now.AddMilliseconds(-(n - 1 - i) * interval);
@@ -384,7 +395,8 @@ public static class As11
         lock (StateLock)
         {
             double now = Now();
-            Batches.RemoveAll(b => b.Key < now - 600);
+            // 太舊的、以及時鐘往回跳之前留下（時間在未來）的批次都丟掉。
+            Batches.RemoveAll(b => b.Key < now - 600 || b.Key > now + 5);
             var o = new Dictionary<string, object>();
             o["tag"] = Tag; o["name"] = Name; o["status"] = status; o["statusText"] = statusText; o["updated"] = now;
             o["batches"] = Batches.Select(b => new Dictionary<string, object> { { "t", b.Key }, { "params", b.Value } }).ToArray();
@@ -486,13 +498,13 @@ public static class As11
 
             var sp = new Dictionary<string, object> { { "dataIds", StreamIds }, { "sampleIntervalMs", 2000 }, { "reportIntervalMs", 2000 } };
             Rpc("StartStream", sp, true, 15);
-            double t0 = Now(), reportAt = 0, beat = 0;
+            double t0 = MonoNow(), reportAt = 0, beat = 0;
             lock (StateLock) lastStream = t0;
             SetStatus("streaming", "電腦連線中");
             while (true)
             {
                 Thread.Sleep(1000);
-                double now = Now();
+                double now = MonoNow();
                 double last; lock (StateLock) last = lastStream;
                 if (last > t0) streamed = true;
                 if (dev.ConnectionStatus == BluetoothConnectionStatus.Disconnected && now - t0 > 5) return "藍牙斷線";

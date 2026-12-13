@@ -58,7 +58,17 @@ public static class NightCsv
     /// 程式重開時找回同一晚已經開過的檔（names＝夜間資料夾裡的檔名）；沒有＝null。
     public static string Resume(string[] names, DateTime local, string tag)
     {
-        return null;
+        string best = null;
+        foreach (var raw in names ?? new string[0])
+        {
+            string n = raw.EndsWith(".csv", StringComparison.OrdinalIgnoreCase) ? raw.Substring(0, raw.Length - 4) : raw;
+            DateTime start;
+            if (n.Length != 14 + tag.Length || n.Substring(14) != tag || n[13] != '-') continue;
+            if (!DateTime.TryParseExact(n.Substring(0, 13), "yyyyMMdd-HHmm", CultureInfo.InvariantCulture, DateTimeStyles.None, out start)) continue;
+            if (NightOf(start) != NightOf(local)) continue;
+            if (best == null || string.CompareOrdinal(n, best) < 0) best = n;
+        }
+        return best;
     }
 
     static DateTime ParseStart(string name)

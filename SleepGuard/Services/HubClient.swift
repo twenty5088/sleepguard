@@ -105,6 +105,8 @@ final class HubClient {
     private var keys: (password: String, keys: HubKeys)?
     private var location: HubLocation?
     private var lastGistRead: Double?
+    /// 上次讀 Gist 的結果（同一組密碼與 Gist ID）：冷卻期間沿用，密碼不對就一直說密碼不對。
+    private var lastGistResult: (password: String, id: String, result: LocationRefresh)?
     private var lastGood: String?
     /// 最近一次成功走的路（給畫面看）。
     private(set) var routeText = "尚未連線"
@@ -179,7 +181,8 @@ final class HubClient {
         case .success(let snap):
             var fresh: [String: [CpapSample]] = [:]
             for (tag, list) in feed.accept(snap) {
-                let samples = list.map(\.sample)
+                // 電腦緩衝區裡超過 10 秒的樣本（例如電腦正在重連、手機剛開始看）不當成現在的數值。
+                let samples = HubFeed.recent(list, now: snap.now)
                 if primed.contains(tag) {
                     fresh[tag] = samples
                 } else if let last = samples.last {
@@ -250,8 +253,21 @@ final class HubClient {
         let id = Self.normalizedGist(config.gistID)
         guard !id.isEmpty else { return .unchanged(nil) }
         let now = Date().timeIntervalSince1970
-        if let last = lastGistRead, now - last < cooldown { return .unchanged(nil) }
+        let pw = config.password ?? ""
+        if let last = lastGistRead, now - last < cooldown {
+            if let c = lastGistResult, c.password == pw, c.id == id {
+                if case .changed = c.result { return .unchanged(nil) }   // 新位址上次已經用過了
+                return c.result
+            }
+            if lastGistResult == nil { return .unchanged(nil) }
+        }
         lastGistRead = now
+        let result = await readGist(id: id, keys: keys)
+        lastGistResult = (pw, id, result)
+        return result
+    }
+
+    private func readGist(id: String, keys: HubKeys) async -> LocationRefresh {
         guard let url = URL(string: "https://api.github.com/gists/\(id)") else {
             return .unchanged(.unreachable("Gist ID 格式不對"))
         }
