@@ -1,8 +1,8 @@
 # SleepGuard 進度斷點
 
 - status: WAITING_KEVIN
-- last_active: 2026-12-13T19:56:38+08:00
-- current: 電腦中繼程式完成（ios #82 全綠，dist/SleepGuard-v82.ipa）；等 Kevin 同意電腦端安裝步驟與實機測試。
+- last_active: 2026-12-13T20:25:00+08:00
+- current: 電腦端安裝完成（祕密 Gist、hub_setup 已設、防火牆 8765 LocalSubnet、看門狗 n8n-keepalive.ps1 會補開 start_hub.ps1，實測補開成功）；兩台 worker 串流中、區網與外網 ping/state 200、Gist 加密 200。hub_setup 密碼下限改 8 字（Kevin 要求）。等 Kevin 手機 v82 實測（家裡 Wi-Fi、行動網路）與整夜測試。
 - plan: docs/superpowers/plans/2026-12-13-pc-hub.md
 - spec: docs/superpowers/specs/2026-12-13-pc-hub-design.md
 - 前一案（三台呼吸器分開紀錄）：DONE，ios #53，plan 2026-12-12-cpap-multi.md
@@ -137,6 +137,7 @@ Task 2: complete (gs 10/10)
   - Ruling: server 的 HTTP、通道、Gist 全部寫在 C#（HubServer.cs），PowerShell 只負責載入 — PowerShell 事件在背景執行緒不可靠 — 錯了的代價：無。
   - Ruling: 機器清單放本機 `<HubDir>\machines.txt`（序號尾數,名字,配對檔），不進 git — 公開 repo 不能有真實序號 — 錯了的代價：Kevin 要多建一個檔（我可代寫，只含序號與名字）。
   - Ruling: hub_setup 密碼至少 10 字 — 信封放在公開網路上，PBKDF2 10 萬次之外再擋弱密碼 — 錯了的代價：Kevin 要想長一點的密碼。
+  - 【Kevin 決定】2026-12-13 改為至少 8 字（Kevin 覺得 10 字太長）；手機端本來就不限長度。
   - Ruling: 通道沿用 Invest 的做法（改名 cloudflared-sleep.exe 免被 bike-guard 一起關、--no-autoupdate、Tunnel not found×3 重開、5→300 秒退避）。
 
 ## 電腦中繼 Task 2–5（2026-12-13）

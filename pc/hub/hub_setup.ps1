@@ -16,8 +16,8 @@ function Read-Secret([string]$prompt) {
 
 "電腦中繼設定（輸入的內容不會顯示）"
 while ($true) {
-    $pw = Read-Secret "設定密碼（至少 10 個字，手機要輸入同一組）"
-    if ($pw.Length -lt 10) { "太短，請至少 10 個字。"; continue }
+    $pw = Read-Secret "設定密碼（至少 8 個字，手機要輸入同一組）"
+    if ($pw.Length -lt 8) { "太短，請至少 8 個字。"; continue }
     $pw2 = Read-Secret "再輸入一次密碼"
     if ($pw -ne $pw2) { "兩次不一樣，請重來。"; continue }
     break
