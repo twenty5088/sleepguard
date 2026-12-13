@@ -296,6 +296,7 @@ final class SleepGuardUITests: XCTestCase {
         XCTAssertTrue(el(app, "cpapLivePage").waitForExistence(timeout: 10))
         XCTAssertTrue(swipeUntil(app, "report_ahi"))
         waitLabel(el(app, "report_ahi"), contains: "2.4")
+        XCTAssertTrue(swipeUntil(app, "cpapReportAge"))
         waitLabel(el(app, "cpapReportAge"), contains: "讀取")
         app.navigationBars.buttons.firstMatch.tap()
         app.buttons["stopButton"].tap()

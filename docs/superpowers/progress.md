@@ -1,7 +1,7 @@
 # SleepGuard 進度斷點
 
 - status: DONE
-- last_active: 2026-12-13T17:38:54+08:00
+- last_active: 2026-12-13T17:44:01+08:00
 - current: 呼吸器即時數據頁完成（v68）。
 - plan: docs/superpowers/plans/2026-12-12-per-source-alarms.md
 - spec: docs/superpowers/specs/2026-12-12-per-source-alarms-design.md
@@ -132,3 +132,4 @@ Task 2: complete (gs 10/10)
   - Ruling: PowerShell 把 `[ref]$null` 傳成空字串，FileFor 把 "" 當成還沒開檔 — 自我檢查實際踩到 — 錯了的代價：無。
   - Ruling: worker 白名單再拿掉 StartKeyExchange／ConfirmKeyExchange（設計只說不自動配對，這裡做成程式上不可能配對）— 配對仍用 cpap_test.ps1 -Pair — 錯了的代價：無。
   - Ruling: 連線中斷判定加「30 秒沒收到串流」（除了藍牙斷線）— 實測串流每 2 秒一批，30 秒沒資料代表連線已死 — 錯了的代價：多一次重連。
+- 報告 iOS CI #73：core 219/219，UI 26/27；testCpapReportShown 找不到 cpapReportAge（清單延遲產生，捲到 AHI 那列時下一行還沒建）→ 測試改成先捲到該列。
