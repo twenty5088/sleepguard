@@ -1,7 +1,7 @@
 # SleepGuard 進度斷點
 
 - status: DONE
-- last_active: 2026-12-13T17:31:24+08:00
+- last_active: 2026-12-13T17:38:54+08:00
 - current: 呼吸器即時數據頁完成（v68）。
 - plan: docs/superpowers/plans/2026-12-12-per-source-alarms.md
 - spec: docs/superpowers/specs/2026-12-12-per-source-alarms-design.md
@@ -127,3 +127,8 @@ Task 2: complete (gs 10/10)
 - Pre-flight：T2 用 T1 印出的 VECTOR；T3 用 T2 的 HubKeys/HubCrypto/HubError；T5 用 T3 全部＋T4 CpapLink；T8 Gist 格式要與 T3 HubLocation.decode 一致；T7 狀態檔格式＝T8 server 輸入。共用契約已寫死在計畫，無衝突。
 - Ruling（計畫內已記）：AES-CBC＋HMAC 取代 GCM（.NET 4.8 無 AesGcm）；CSV 檔名用序號 tag（同手機規則）。
 - Task 1: complete — hub_selftest 8/8 全部通過。VECTOR box=U0dIMQABAgMEBQYHCAkKCwwNDg+GlVv0MwGazaRZl1hfxD6htdFXDb1iOQdKi95hyDhCgqHoW2q5Ih5Q+fHGaIceG1kQmAC1Ab2lmqOlCbsR2da2（password=test-pass, iv=00..0f, json={"v":1,"now":1.5}）。Ruling: PBKDF2 在 C# 也自己寫，不依賴 Rfc2898DeriveBytes 的 SHA256 多載 — 避免 .NET 版本差異 — 代價：多 30 行，向量已驗證。
+- Task 7（電腦 worker）程式完成：hub_selftest 23/23 全部通過（含夜間切檔 10 項、worker 編譯、白名單不含配對）。實機 5 分鐘（Step 5）待 Kevin 同意。
+  - Ruling: `NightCsv.FileFor` 的壓力參數用 `double?`（不是 double）— 該批沒有 _MKF 時傳 null，不開檔也不關檔 — 錯了的代價：無。
+  - Ruling: PowerShell 把 `[ref]$null` 傳成空字串，FileFor 把 "" 當成還沒開檔 — 自我檢查實際踩到 — 錯了的代價：無。
+  - Ruling: worker 白名單再拿掉 StartKeyExchange／ConfirmKeyExchange（設計只說不自動配對，這裡做成程式上不可能配對）— 配對仍用 cpap_test.ps1 -Pair — 錯了的代價：無。
+  - Ruling: 連線中斷判定加「30 秒沒收到串流」（除了藍牙斷線）— 實測串流每 2 秒一批，30 秒沒資料代表連線已死 — 錯了的代價：多一次重連。
