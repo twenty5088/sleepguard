@@ -174,11 +174,18 @@ final class AppModel {
     }
 
     func testAlarm() {
+        // 已經有警報在響：不蓋掉它的聲音。
+        guard playing == nil else { return }
         env.alarm.startAlarm(.urgent, sound: settings.ringAlarm.urgentSound)
         Task { @MainActor [weak self] in
             try? await Task.sleep(for: .seconds(3))
-            guard let self, self.snapshot.ringing.isEmpty else { return }
-            self.env.alarm.stopAlarm()
+            guard let self else { return }
+            // 試聲音的 3 秒內有任何來源（戒指、插座、任一台呼吸器）開始響：保持那個警報的聲音，不能停。
+            if let p = self.playing {
+                self.env.alarm.startAlarm(p.kind.level, sound: p.sound)
+            } else {
+                self.env.alarm.stopAlarm()
+            }
         }
     }
 

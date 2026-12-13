@@ -1,7 +1,7 @@
 # SleepGuard 進度斷點
 
 - status: IN_PROGRESS
-- last_active: 2026-12-13T09:02:23+08:00
+- last_active: 2026-12-13T09:33:09+08:00
 - current: 每個來源各自警報＋裝置管理＋Drive 資料夾。Task 1 完成（core 204/204）；Task 2 開始（App 每台一個 session）。
 - plan: docs/superpowers/plans/2026-12-12-per-source-alarms.md
 - spec: docs/superpowers/specs/2026-12-12-per-source-alarms-design.md
@@ -91,3 +91,5 @@ Task 2: complete (gs 10/10)
 - Final: 紅燈 CI #60 測試檔編譯錯（async 裡不能用 Thread.sleep），改 usleep 重跑。
 - Final: 紅燈 CI #61 → core 205/207，失敗 2 個＝DeadlineTests 的逾時兩項（拿到 7／完成、耗時 3 秒），原因正確；UI 因 core 失敗沒跑。
 - Final: Ruling: 先只修寫檔逾時（Deadline＋FolderWriter 背景時間到期處理）再跑一次，讓測試警報音的 UI 測試能親眼看到紅燈 — 安全功能不能只看程式碼就算修好 — 多一輪 CI。
+- Final: fixed 資料夾寫入卡住沒有時限 — DeadlineTests（3 項）RED→GREEN（CI #61 紅 → #62 core 207/207）。
+- Final: CI #62 → UI 24/25，唯一失敗 testTestSoundDoesNotSilenceCpapAlarm「警報畫面還在，聲音卻是：stop」＝正確原因。
