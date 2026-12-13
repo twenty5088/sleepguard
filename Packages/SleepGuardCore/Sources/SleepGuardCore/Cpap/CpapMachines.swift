@@ -44,7 +44,7 @@ public struct CpapMachine: Codable, Equatable, Identifiable, Sendable {
     public var mutedKinds: Set<AlarmKind> { alarms ? [] : AlarmKind.cpapKinds }
 
     /// 向家裡電腦要資料時用的代號。
-    public var hubKey: String { tag }
+    public var hubKey: String { hubTag ?? tag }
 
     /// 檔名用的短代號（只有 0-9 a-z，1…12 字）：藍牙名稱裡的數字；沒有數字就用識別碼前 8 碼。
     public var tag: String {
@@ -54,7 +54,7 @@ public struct CpapMachine: Codable, Equatable, Identifiable, Sendable {
         return alnum.isEmpty ? "cpap" : String(alnum.prefix(8))
     }
 
-    private enum CodingKeys: String, CodingKey { case id, name, bleName, alarms, upload, urgentSound, warningSound, link }
+    private enum CodingKeys: String, CodingKey { case id, name, bleName, alarms, upload, urgentSound, warningSound, link, hubTag }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -65,6 +65,7 @@ public struct CpapMachine: Codable, Equatable, Identifiable, Sendable {
         upload = try c.decodeIfPresent(Bool.self, forKey: .upload) ?? false
         urgentSound = try? c.decodeIfPresent(AlarmSound.self, forKey: .urgentSound)
         link = (try? c.decodeIfPresent(CpapLink.self, forKey: .link)) ?? .phone
+        hubTag = try? c.decodeIfPresent(String.self, forKey: .hubTag)
         warningSound = try? c.decodeIfPresent(AlarmSound.self, forKey: .warningSound)
     }
 }
@@ -106,7 +107,11 @@ public struct CpapMachines: Codable, Equatable, Sendable {
     }
 
     /// 指定這台對應電腦上的哪一台（只留英數字；空白＝取消指定）。
-    public mutating func setHubTag(_ id: String, to tag: String?) {}
+    public mutating func setHubTag(_ id: String, to tag: String?) {
+        guard let i = list.firstIndex(where: { $0.id == id }) else { return }
+        let clean = String((tag ?? "").filter { $0.isASCII && ($0.isLetter || $0.isNumber) }.prefix(12))
+        list[i].hubTag = clean.isEmpty ? nil : clean
+    }
 
     /// 連線方式：手機藍牙或家裡電腦。
     public mutating func setLink(_ id: String, to link: CpapLink) {

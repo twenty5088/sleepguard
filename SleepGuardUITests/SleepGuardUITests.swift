@@ -385,6 +385,27 @@ final class SleepGuardUITests: XCTestCase {
         waitLabel(el(app, "report_ahi"), contains: "2.4")
     }
 
+    /// 手機看到的藍牙名稱沒有序號時，可以選「這台是電腦上的哪一台」（清單向電腦要）。
+    @MainActor
+    func testHubPickMachine() {
+        let app = launch("normal", extra: ["-cpap", "-cpapNoAlarm", "-hubFake", "ok"])
+        openDevice(app, "deviceCpap")
+        let first = app.buttons.matching(identifier: "cpapMachineRow").firstMatch
+        XCTAssertTrue(first.waitForExistence(timeout: 10))
+        first.tap()
+        XCTAssertTrue(swipeUntil(app, "cpapLinkHub"))
+        let link = app.switches["cpapLinkHub"]
+        link.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
+        let pick = app.buttons["cpapHubPick"]
+        XCTAssertTrue(pick.waitForExistence(timeout: 10))
+        pick.tap()
+        let other = app.buttons["222222"]
+        XCTAssertTrue(other.waitForExistence(timeout: 10))
+        other.tap()
+        let chosen = NSPredicate(format: "label CONTAINS '222222' OR value CONTAINS '222222'")
+        XCTAssertEqual(XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: chosen, object: pick)], timeout: 10), .completed)
+    }
+
     /// 家裡電腦連不到：監控列寫「連不到家裡電腦」，而且照斷線規則響警報（不會默默沒資料）。
     @MainActor
     func testHubDownAlarms() {

@@ -112,7 +112,7 @@ struct AppEnvironment {
                 makePlug: { _ in FakePlug(driver: driver) },
                 // `-cpapExtraLost`：Kevin 那台一直連不上。
                 makeCpap: { m in
-                    if m.link == .hub { return HubCpapSource(tag: m.tag, hub: hub) }
+                    if m.link == .hub { return HubCpapSource(tag: m.hubKey, hub: hub) }
                     return FakeCpap(driver: driver, lost: arguments.contains("-cpapExtraLost")
                                     && m.id == "00000000-0000-0000-0000-000000000002")
                 },
@@ -147,7 +147,7 @@ struct AppEnvironment {
                 return TapoClient(host: c.host, email: c.email, password: c.password, pollSeconds: settings.plugPollSeconds)
             },
             makeCpap: { m in
-                if m.link == .hub { return HubCpapSource(tag: m.tag, hub: hub) }
+                if m.link == .hub { return HubCpapSource(tag: m.hubKey, hub: hub) }
                 // 清單裡的 id 都來自 CBPeripheral.identifier，一定是合法 UUID；萬一不是，用一個連不到的 id（只會顯示搜尋中）。
                 return CpapClient(store: cpapStore, mode: .monitor(device: UUID(uuidString: m.id) ?? UUID()))
             },

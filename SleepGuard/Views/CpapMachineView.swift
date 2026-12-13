@@ -9,12 +9,19 @@ struct CpapMachineView: View {
 
     @State private var machine: CpapMachine?
     @State private var confirmPhone = false
+    @State private var hubChoices: [HubMachineChoice] = []
+    @State private var hubChoicesNote = "讀取家裡電腦的清單中…"
     @Environment(\.dismiss) private var dismiss
 
     private var store: CpapPairingStore { model.env.cpapStore }
 
     var body: some View {
         Form {
+            if model.isMonitoring {
+                Text("監控中不能修改。要改請先回監控頁按「停止監控」。")
+                    .foregroundStyle(.orange)
+                    .accessibilityIdentifier("cpapMachineLocked")
+            }
             if let m = machine {
                 Section {
                     TextField("名字（例如：兒子）", text: Binding(
@@ -33,6 +40,17 @@ struct CpapMachineView: View {
                             if on { change { $0.setLink(id, to: .hub) } } else { confirmPhone = true }
                         }))
                         .accessibilityIdentifier("cpapLinkHub")
+                    if m.link == .hub {
+                        Picker("電腦上的哪一台", selection: Binding(
+                            get: { m.hubKey },
+                            set: { v in change { $0.setHubTag(id, to: v) } })) {
+                            ForEach(choices(for: m)) { c in Text(c.label).tag(c.tag) }
+                        }
+                        .accessibilityIdentifier("cpapHubPick")
+                        if hubChoices.isEmpty {
+                            Text(hubChoicesNote).font(.footnote).foregroundStyle(.secondary)
+                        }
+                    }
                     if m.link == .hub, !model.isMonitoring {
                         NavigationLink("看即時數據") { CpapLiveView(model: model, id: id) }
                             .accessibilityIdentifier("cpapViewLive")
@@ -83,6 +101,18 @@ struct CpapMachineView: View {
         }
         .navigationTitle(machine?.name ?? "呼吸器")
         .onAppear { machine = store.machines.machine(id) }
+        .task(id: machine?.link) {
+            guard machine?.link == .hub else { return }
+            let r = await model.env.hub.machineList()
+            hubChoices = r.list
+            hubChoicesNote = r.error.map { "讀不到電腦的清單：\($0)" } ?? "家裡電腦上沒有呼吸器"
+        }
+    }
+
+    /// 電腦上的清單；目前指定的那台不在清單裡也要列出來（Picker 一定要有對應的選項）。
+    private func choices(for m: CpapMachine) -> [HubMachineChoice] {
+        if hubChoices.contains(where: { $0.tag == m.hubKey }) { return hubChoices }
+        return [HubMachineChoice(tag: m.hubKey, name: "電腦上沒有這台")] + hubChoices
     }
 
     private func change(_ f: (inout CpapMachines) -> Void) {

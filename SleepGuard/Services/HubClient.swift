@@ -162,6 +162,25 @@ final class HubClient {
         }
     }
 
+    /// 呼吸器設定頁「電腦上的哪一台」：問電腦有哪幾台（不要數值）。
+    func machineList() async -> (list: [HubMachineChoice], error: String?) {
+        guard let keys = await currentKeys() else { return ([], Self.noPasswordText) }
+        let r: Result<HubSnapshot, HubError> = await viaRoutes(keys: keys, gistCooldown: Self.gistCooldown) { base in
+            // since 給很大的數：只要清單，不要緩衝區裡的數值。
+            guard let url = URL(string: base + "/v1/state?since=9999999999") else { throw HubError.unreachable("位址格式不對") }
+            let body = try await self.fetcher.get(url, timeout: Self.timeout(base))
+            let data = try HubCrypto.open(body.trimmingCharacters(in: .whitespacesAndNewlines), keys: keys)
+            return try HubSnapshot.decode(data)
+        }
+        switch r {
+        case .success(let s):
+            var seen: Set<String> = []
+            let list = s.machines.filter { seen.insert($0.tag).inserted }.map { HubMachineChoice(tag: $0.tag, name: $0.name) }
+            return (list, nil)
+        case .failure(let e): return ([], Self.text(e))
+        }
+    }
+
     // MARK: -
 
     private func pollOnce() async {
@@ -324,6 +343,14 @@ final class HubClient {
         let last = t.split(separator: "/").last.map(String.init) ?? ""
         return last.filter { $0.isASCII && ($0.isLetter || $0.isNumber) }
     }
+}
+
+/// 電腦上的一台（設定頁選「這台是電腦上的哪一台」用）。
+struct HubMachineChoice: Identifiable, Hashable {
+    let tag: String
+    let name: String
+    var id: String { tag }
+    var label: String { name == tag || name.isEmpty ? tag : "\(name)（\(tag)）" }
 }
 
 /// 電腦那台呼吸器：數值與報告從家裡電腦來，介面跟藍牙那台一樣。
