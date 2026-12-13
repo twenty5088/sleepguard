@@ -1,8 +1,8 @@
 # SleepGuard 進度斷點
 
-- status: IN_PROGRESS
-- last_active: 2026-12-13T10:02:26+08:00
-- current: 每個來源各自警報＋裝置管理＋Drive 資料夾。Task 1 完成（core 204/204）；Task 2 開始（App 每台一個 session）。
+- status: DONE
+- last_active: 2026-12-13T10:06:00+08:00
+- current: 每個來源各自警報＋裝置管理＋Drive 資料夾全部完成；v63 安裝檔 dist/SleepGuard-v63.ipa（CI #63 core 207/207、UI 25/25）。
 - plan: docs/superpowers/plans/2026-12-12-per-source-alarms.md
 - spec: docs/superpowers/specs/2026-12-12-per-source-alarms-design.md
 - 前一案（三台呼吸器分開紀錄）：DONE，ios #53，plan 2026-12-12-cpap-multi.md
