@@ -63,8 +63,7 @@ final class TapoClient: PlugSource {
         case TapoError.deviceError(let code): "插座回傳錯誤 \(code)"
         case TapoError.badJSON: "插座回應無法解讀"
         case TapoError.missingPower: "插座沒有提供耗電值"
-        case let e as URLError where e.code == .timedOut: "連線逾時（請確認 IP 與 Wi‑Fi）"
-        case let e as URLError: "網路錯誤：\(e.code.rawValue)"
+        case let e as URLError: PlugErrorText.network(code: e.code.rawValue)
         default: "未知錯誤"
         }
     }
