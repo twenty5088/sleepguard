@@ -2,6 +2,32 @@ import Foundation
 import Security
 import SleepGuardCore
 
+/// 某台呼吸器最後一次讀到的前一晚報告與讀取時間。
+struct CpapReportRecord: Codable, Equatable {
+    let report: CpapReport
+    let readAt: Double
+}
+
+/// 每台呼吸器最後一次的前一晚報告（UserDefaults，只在手機、不上傳）。
+final class CpapReportStore {
+    private let defaults: UserDefaults
+    private let key = "cpapReports"
+
+    init(defaults: UserDefaults = .standard) { self.defaults = defaults }
+
+    func load() -> [String: CpapReportRecord] {
+        guard let data = defaults.data(forKey: key),
+              let r = try? JSONDecoder().decode([String: CpapReportRecord].self, from: data) else { return [:] }
+        return r
+    }
+
+    func save(_ r: [String: CpapReportRecord]) {
+        if let data = try? JSONEncoder().encode(r) { defaults.set(data, forKey: key) }
+    }
+
+    func reset() { defaults.removeObject(forKey: key) }
+}
+
 /// 警報設定存在 UserDefaults（JSON）。
 @MainActor
 final class SettingsStore {

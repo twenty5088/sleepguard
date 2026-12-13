@@ -116,6 +116,8 @@ final class FakePlug: PlugSource {
 @MainActor
 final class FakeCpap: CpapSource {
     var onSample: ((CpapSample) -> Void)?
+    var onReport: ((CpapReport) -> Void)?
+    private var reported = false
     var statusText = "搜尋呼吸器中"
     private let driver: FakeDriver
     /// true＝模擬連不上（一直收不到數值）。
@@ -132,6 +134,11 @@ final class FakeCpap: CpapSource {
         guard !lost else { return }
         statusText = "已連線：\(s.displayText)"
         onSample?(s)
+        if !reported, let r = CpapReport(result: ["_OUD": 372, "_PIN": 2.4, "_ASC": 1.1, "_HSC": 1.3,
+                                                   "_CSC": 0.6, "_OSC": 0.5, "_LK9": 0.12]) {
+            reported = true
+            onReport?(r)
+        }
     }
 }
 

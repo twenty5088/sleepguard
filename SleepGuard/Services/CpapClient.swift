@@ -23,6 +23,10 @@ final class CpapClient: NSObject, CpapSource {
     }
 
     var onSample: ((CpapSample) -> Void)?
+    var onReport: ((CpapReport) -> Void)?
+    /// 這次連線上次要求前一晚報告的時間（nil＝還沒要過）。
+    private var reportAskedAt: Date?
+    static let reportInterval: TimeInterval = 600
     /// 握手階段變化（設定頁顯示「請輸入密碼」「配對成功」）。
     var onPhase: ((As11Link.Phase) -> Void)?
     private(set) var statusText = "準備中"
@@ -133,6 +137,10 @@ final class CpapClient: NSObject, CpapSource {
         let stuck = link.phase != .streaming && link.phase != .awaitingPasskey
             && now.timeIntervalSince(connectedAt ?? now) > 40
         let silent = isMonitor && link.phase == .streaming && now.timeIntervalSince(lastDataAt ?? now) > 30
+        if isMonitor, link.phase == .streaming, let asked = reportAskedAt,
+           now.timeIntervalSince(asked) >= Self.reportInterval {
+            askReport()
+        }
         if stuck || silent {
             statusText = stuck ? "呼吸器沒有回應，重新連線" : "呼吸器停止傳送數值，重新連線"
             central?.cancelPeripheralConnection(p)
@@ -184,7 +192,14 @@ final class CpapClient: NSObject, CpapSource {
         case .pair: link = As11Link(credentials: nil, pair: true)
         }
         lastDataAt = Date()
+        reportAskedAt = nil
         handle(link.begin())
+    }
+
+    /// 讀前一晚報告（唯讀 Get）；回答會在 handle 裡交給 onReport。
+    private func askReport() {
+        reportAskedAt = Date()
+        handle(link.requestReport())
     }
 
     private func handle(_ out: As11Link.Output) {
@@ -199,9 +214,11 @@ final class CpapClient: NSObject, CpapSource {
             lastDataAt = Date()
             for s in out.samples { onSample?(s.sample) }
         }
+        if let r = out.report { onReport?(r) }
         if link.phase == .streaming {
             authFailures = 0
             connectFailures = 0
+            if isMonitor, reportAskedAt == nil { askReport() }
         }
         if out.needsPairing, isMonitor {
             authFailures += 1

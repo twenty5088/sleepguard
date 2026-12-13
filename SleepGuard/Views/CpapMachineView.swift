@@ -25,6 +25,7 @@ struct CpapMachineView: View {
                         Text("配對資料不見了：請回上一頁「新增呼吸器」重新配對這台").foregroundStyle(.orange)
                     }
                 }
+                CpapReportSection(record: model.cpapReports[id], now: model.env.clock.now())
                 SourceAlarmSection(
                     alarm: Binding(
                         get: { m.alarm(defaults: model.settings) },

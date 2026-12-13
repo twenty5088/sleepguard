@@ -26,6 +26,8 @@ protocol PlugSource: AnyObject {
 @MainActor
 protocol CpapSource: AnyObject {
     var onSample: ((CpapSample) -> Void)? { get set }
+    /// 呼吸器自己算的前一晚報告（連上後讀一次、之後每 10 分鐘）。
+    var onReport: ((CpapReport) -> Void)? { get set }
     /// 給畫面看的連線狀態（例如「搜尋呼吸器中」「配對已失效」）。
     var statusText: String { get }
     func start()

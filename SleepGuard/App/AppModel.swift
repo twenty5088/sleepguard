@@ -38,6 +38,9 @@ final class AppModel {
     private var plug: PlugSource?
     /// 每台呼吸器各自一個監控（響警報或只記錄由那台的勾選決定）。
     private var cpapRuns: [CpapRun] = []
+    private let reportStore = CpapReportStore()
+    /// 每台呼吸器最後一次讀到的前一晚報告（machine id → 報告）。
+    private(set) var cpapReports: [String: CpapReportRecord] = CpapReportStore().load()
     /// 目前手機正在播的那一項警報（nil＝沒在響）。
     private var playing: RingingAlarm?
     private var testAlarmRaceFired = false
@@ -130,6 +133,8 @@ final class AppModel {
                 self.handle(run.session.cpapSample(s, at: now))
                 self.refreshCpapRows()
             }
+            let machineID = m.id
+            run.source.onReport = { [weak self] r in self?.saveReport(r, for: machineID) }
             cpapRuns.append(run)
             run.source.start()
         }
@@ -445,6 +450,11 @@ final class AppModel {
     }
 
     /// 監控頁的呼吸器列：監控中顯示各台狀態；沒監控時列出已配對的機器。
+    private func saveReport(_ r: CpapReport, for id: String) {
+        cpapReports[id] = CpapReportRecord(report: r, readAt: env.clock.now())
+        reportStore.save(cpapReports)
+    }
+
     /// 監控中某台呼吸器（即時數據頁用）；沒在監控回 nil。
     func cpapRun(id: String) -> CpapRun? { cpapRuns.first { $0.machine.id == id } }
 

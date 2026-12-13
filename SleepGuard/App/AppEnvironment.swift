@@ -30,6 +30,7 @@ struct AppEnvironment {
             SettingsStore(defaults: defaults).reset()
             UploadStore(defaults: defaults).reset()
             ActiveNightStore(defaults: defaults).reset()
+            CpapReportStore(defaults: defaults).reset()
         }
         if arguments.contains("-uitest") {
             let scenarioName = arguments.firstIndex(of: "-scenario").flatMap { i in

@@ -41,6 +41,7 @@ struct CpapLiveView: View {
                     }
                 }
             }
+            CpapReportSection(record: model.cpapReports[id], now: model.env.clock.now())
             Section {
                 NavigationLink("這台的設定") { CpapMachineView(model: model, id: id) }
                     .accessibilityIdentifier("cpapLiveSettings")
