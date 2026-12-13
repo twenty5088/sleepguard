@@ -22,6 +22,8 @@ struct CpapMachineView: View {
                     .foregroundStyle(.orange)
                     .accessibilityIdentifier("cpapMachineLocked")
             }
+            // 只停用設定項目，不停用 Form：整個 Form 停用會連往下滑都不行（看不到警報設定與前一晚報告）。
+            Group {
             if let m = machine {
                 Section {
                     TextField("名字（例如：兒子）", text: Binding(
@@ -91,8 +93,9 @@ struct CpapMachineView: View {
                     }
                 }
             }
+            }
+            .disabled(model.isMonitoring)
         }
-        .disabled(model.isMonitoring)
         .alert("改回手機藍牙？", isPresented: $confirmPhone) {
             Button("改回手機藍牙") { change { $0.setLink(id, to: .phone) } }
             Button("取消", role: .cancel) {}
