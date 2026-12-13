@@ -3,6 +3,8 @@ import SwiftUI
 
 struct MonitorView: View {
     @Bindable var model: AppModel
+    /// 點某台呼吸器 → 那台的即時數據頁。
+    @State private var liveID: String?
 
     var body: some View {
         NavigationStack {
@@ -41,7 +43,9 @@ struct MonitorView: View {
                     // 每台呼吸器一列；只記錄的標「（只記錄）」，不會響警報。
                     ForEach(model.cpapRows) { row in
                         statusRow(icon: "lungs", title: row.title, value: row.status,
-                                  extra: row.value, id: "cpapRow")
+                                  extra: row.value, id: "cpapRow", chevron: true)
+                            .contentShape(Rectangle())
+                            .onTapGesture { liveID = row.id }
                     }
                     if model.isMonitoring {
                         Text(lastSeenText)
@@ -77,6 +81,7 @@ struct MonitorView: View {
                 .padding()
             }
             .navigationTitle("睡眠守護")
+            .navigationDestination(item: $liveID) { id in CpapLiveView(model: model, id: id) }
         }
     }
 
@@ -142,7 +147,8 @@ struct MonitorView: View {
         .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 16))
     }
 
-    private func statusRow(icon: String, title: String, value: String, extra: String?, id: String) -> some View {
+    private func statusRow(icon: String, title: String, value: String, extra: String?, id: String,
+                           chevron: Bool = false) -> some View {
         HStack {
             Image(systemName: icon).frame(width: 28)
             Text(title).font(.headline)
@@ -150,6 +156,9 @@ struct MonitorView: View {
             VStack(alignment: .trailing) {
                 Text(value).accessibilityIdentifier(id)
                 if let extra { Text(extra).font(.footnote).foregroundStyle(.secondary) }
+            }
+            if chevron {
+                Image(systemName: "chevron.right").font(.footnote).foregroundStyle(.tertiary)
             }
         }
         .padding()

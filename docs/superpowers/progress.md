@@ -1,7 +1,7 @@
 # SleepGuard 進度斷點
 
 - status: IN_PROGRESS
-- last_active: 2026-12-13T13:14:24+08:00
+- last_active: 2026-12-13T13:47:45+08:00
 - current: 呼吸器即時數據頁：紅燈中。
 - plan: docs/superpowers/plans/2026-12-12-per-source-alarms.md
 - spec: docs/superpowers/specs/2026-12-12-per-source-alarms-design.md
@@ -105,3 +105,4 @@ Task 2: complete (gs 10/10)
 - Ruling: 核心與 UI 的紅燈合併一次 CI；核心型別先放空的暫時實作，讓核心測試因數值錯而失敗、不是編譯失敗 — 省一輪 — 無。
 - 紅燈 core CI #79 → 211 個跑、23 個斷言失敗，全在 CpapLiveTests 4 項（拿到空陣列／空字串）＝原因正確。
 - Ruling: 核心綠＋UI 紅一輪、UI 綠一輪（核心失敗時 UI 不會跑）— 安全起見每個新測試都要親眼看到紅燈 — 多一輪 CI。
+- UI 紅燈 CI #65 → core 211/211、UI 24/26；失敗 testCpapLivePage（找不到 cpapLivePage）、testFolderTestButton（找不到「雲端資料夾（OneDrive 等）」）＝原因正確。

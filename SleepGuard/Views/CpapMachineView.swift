@@ -36,7 +36,7 @@ struct CpapMachineView: View {
                     footer: "緊急：面罩大量漏氣、停止送氣；注意：藍牙斷線、時間到了還沒開始治療。警報畫面會寫出是「\(m.name)」。",
                     preview: model.previewSound)
                 Section {
-                    Toggle("上傳到 Google Drive", isOn: Binding(
+                    Toggle("上傳到雲端", isOn: Binding(
                         get: { m.upload },
                         set: { v in change { $0.setUpload(id, on: v) } }))
                         .accessibilityIdentifier("cpapMachineUpload")

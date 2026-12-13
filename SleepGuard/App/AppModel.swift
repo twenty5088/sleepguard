@@ -125,7 +125,9 @@ final class AppModel {
             let run = CpapRun(machine: m, source: env.makeCpap(m), session: ms)
             run.source.onSample = { [weak self, weak run] s in
                 guard let self, let run else { return }
-                self.handle(run.session.cpapSample(s, at: self.env.clock.now()))
+                let now = self.env.clock.now()
+                run.history.append(s, at: now)
+                self.handle(run.session.cpapSample(s, at: now))
                 self.refreshCpapRows()
             }
             cpapRuns.append(run)
@@ -443,6 +445,9 @@ final class AppModel {
     }
 
     /// 監控頁的呼吸器列：監控中顯示各台狀態；沒監控時列出已配對的機器。
+    /// 監控中某台呼吸器（即時數據頁用）；沒在監控回 nil。
+    func cpapRun(id: String) -> CpapRun? { cpapRuns.first { $0.machine.id == id } }
+
     func refreshCpapRows() {
         guard isMonitoring else {
             cpapRows = env.cpapStore.machines.list.map {
@@ -478,6 +483,8 @@ final class CpapRun {
     let machine: CpapMachine
     let source: CpapSource
     var session: MonitorSession
+    /// 最近 10 分鐘的數值（即時數據頁的折線，只在記憶體）。
+    var history = CpapHistory()
 
     init(machine: CpapMachine, source: CpapSource, session: MonitorSession) {
         self.machine = machine

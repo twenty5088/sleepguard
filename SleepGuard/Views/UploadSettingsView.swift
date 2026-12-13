@@ -11,10 +11,10 @@ struct UploadSettingsView: View {
     var body: some View {
         Form {
             Section {
-                Toggle("上傳到 Google Drive", isOn: $model.uploadConfig.enabled)
+                Toggle("上傳到雲端", isOn: $model.uploadConfig.enabled)
                     .accessibilityIdentifier("uploadEnabledToggle")
                 Picker("方式", selection: $model.uploadConfig.method) {
-                    Text("Google Drive 資料夾").tag(UploadMethod.folder)
+                    Text("雲端資料夾（OneDrive 等）").tag(UploadMethod.folder)
                     Text("Apps Script（進階）").tag(UploadMethod.appsScript)
                 }
                 .pickerStyle(.segmented)
@@ -38,7 +38,7 @@ struct UploadSettingsView: View {
             }
         }
         .scrollDismissesKeyboard(.interactively)
-        .navigationTitle("上傳到 Google Drive")
+        .navigationTitle("上傳到雲端")
         .fileImporter(isPresented: $choosingFolder, allowedContentTypes: [.folder]) { result in
             if case .success(let url) = result { model.chooseFolder(url) }
         }
@@ -53,11 +53,11 @@ struct UploadSettingsView: View {
             Button("寫入測試檔") { model.testFolderWrite() }
                 .disabled(model.uploadConfig.folderName.isEmpty)
                 .accessibilityIdentifier("uploadFolderTestButton")
-        } header: { Text("Google Drive 資料夾") } footer: {
+        } header: { Text("雲端資料夾") } footer: {
             Text("""
-            前提：這支 iPhone 已安裝並登入 Google Drive App，而且「檔案」App →「瀏覽」右上「⋯」→「編輯」裡打開了 Google Drive。
-            按「選擇資料夾」→「瀏覽」→ Google Drive → 選一個資料夾（例如先在 Google Drive 建好「睡眠守護」）→ 打開。
-            之後紀錄會寫進這個資料夾，由 Google Drive App 同步到雲端；電腦上的 Google 雲端硬碟就會看到。不需要網址或金鑰。
+            按「選擇資料夾」→「瀏覽」→ OneDrive（或 iCloud 雲碟）→ 選一個資料夾（例如先在電腦的 OneDrive 建好「睡眠守護」）→ 打開。
+            之後紀錄會寫進這個資料夾，由那個雲端 App 同步；電腦上的 OneDrive 資料夾就會看到。不需要網址或金鑰。
+            注意：Google Drive 不讓別的 App 選它的資料夾（選單裡會是灰色）；要存到 Google Drive 請改用 Apps Script。
             """)
         }
     }

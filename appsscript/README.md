@@ -1,14 +1,15 @@
-# 睡眠守護：上傳到 Google Drive 的部署步驟
+# 睡眠守護：上傳到雲端的設定步驟
 
-## 建議做法：Google Drive 資料夾（不用部署、不用網址金鑰）
+## 建議做法：雲端資料夾（OneDrive，不用部署、不用網址金鑰）
 
-1. iPhone 安裝並登入 **Google Drive App**（用 Drive 同步到電腦的那個個人帳號）。
-2. 在 Google Drive 建一個資料夾，例如「睡眠守護」。
-3. 打開 iPhone「檔案」App →「瀏覽」→ 右上「⋯」→「編輯」→ 打開 **Google Drive**。
-4. 睡眠守護 App → 設定 → 上傳到 Google Drive：打開開關，方式選「Google Drive 資料夾」→「選擇資料夾」→「瀏覽」→ Google Drive → 選第 2 步的資料夾 →「打開」。
-5. 按「寫入測試檔」，幾分鐘內電腦的 `G:\我的雲端硬碟\睡眠守護\` 會出現 `sleepguard-test.csv`。
+> 實機發現：Google Drive 不讓別的 App 選它的資料夾（選單裡是灰色），所以資料夾方式改用 OneDrive。要存到 Google Drive 請用下面的 Apps Script。
 
-之後每 5 分鐘、停止時、開 App 時，紀錄會寫進那個資料夾，由 Google Drive App 同步上雲（Drive App 需要時間在背景同步，早上打開 Drive App 會更快）。資料夾被刪掉或改了權限時，上傳頁會寫「請重新選擇資料夾」，警報不受影響。
+1. iPhone 安裝並登入 **OneDrive App**（跟電腦同一個個人帳號）。
+2. 在電腦的 OneDrive 建一個資料夾，例如 `C:\Users\<你>\OneDrive\睡眠守護`，等它同步。
+3. 睡眠守護 App → 設定 → 上傳到雲端：打開開關，方式選「雲端資料夾（OneDrive 等）」→「選擇資料夾」→「瀏覽」→ OneDrive → 選第 2 步的資料夾 →「打開」。
+4. 按「寫入測試檔」，幾分鐘內電腦的 OneDrive 資料夾會出現 `sleepguard-test.csv`。
+
+之後每 5 分鐘、停止時、開 App 時，紀錄會寫進那個資料夾，由 OneDrive App 同步。資料夾被刪掉或改了權限時，上傳頁會寫「請重新選擇資料夾」；雲端 App 沒回應時 20 秒後顯示「寫入逾時」。警報都不受影響。
 
 ## 進階做法：Apps Script 網頁應用程式
 

@@ -27,7 +27,7 @@ struct SettingsView: View {
                         DeviceRow(icon: "lungs", title: "呼吸器藍牙", detail: cpapDetail)
                     }
                     .accessibilityIdentifier("deviceCpap")
-                    NavigationLink("上傳到 Google Drive") { UploadSettingsView(model: model) }
+                    NavigationLink("上傳到雲端") { UploadSettingsView(model: model) }
                         .accessibilityIdentifier("uploadSettingsLink")
                 } header: { Text("裝置") } footer: {
                     Text("每個裝置各自決定「響警報」或「只記錄」（只記錄＝照樣收數據、不響）。警報聲也在各裝置裡選。")
