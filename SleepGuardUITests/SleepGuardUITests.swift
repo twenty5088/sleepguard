@@ -309,6 +309,55 @@ final class SleepGuardUITests: XCTestCase {
         waitLabel(el(app, "report_usage"), contains: "6 小時 12 分")
     }
 
+    // MARK: - 今晚誰戴戒指
+
+    /// 選 Kevin 戴戒指：血氧警報寫「血氧戒指（Kevin）」、紀錄列寫「血氧：Kevin」，重開 App 還記得。
+    @MainActor
+    func testRingWearerChosen() {
+        var app = launch("lowSpO2")
+        let picker = app.segmentedControls["ringWearerPicker"]
+        XCTAssertTrue(picker.waitForExistence(timeout: 10))
+        picker.buttons["Kevin"].tap()
+        startMonitoring(app)
+        let overlay = el(app, "alarmOverlay")
+        XCTAssertTrue(overlay.waitForExistence(timeout: 60))
+        waitLabel(el(app, "alarmTitle"), contains: "血氧戒指（Kevin）")
+        app.buttons["ackButton"].tap()
+        XCTAssertTrue(overlay.waitForNonExistence(timeout: 10))
+        let stop = app.buttons["stopButton"]
+        XCTAssertTrue(stop.waitForExistence(timeout: 10))
+        stop.tap()
+        XCTAssertTrue(app.buttons["startButton"].waitForExistence(timeout: 10))
+        app.tabBars.buttons["紀錄"].tap()
+        let row = app.buttons["nightRow"].firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 20))
+        waitLabel(row, contains: "血氧：Kevin")
+        app.terminate()
+        app = XCUIApplication()
+        app.launchArguments = ["-uitest", "-scenario", "normal"]
+        app.launch()
+        let again = app.segmentedControls["ringWearerPicker"]
+        XCTAssertTrue(again.waitForExistence(timeout: 10))
+        XCTAssertTrue(again.buttons["Kevin"].isSelected)
+    }
+
+    /// 血氧門檻分人：改 Kevin 的不影響兒子的。
+    @MainActor
+    func testThresholdsPerWearer() {
+        let app = launch("normal")
+        app.tabBars.buttons["設定"].tap()
+        let who = app.segmentedControls["thresholdWearerPicker"]
+        XCTAssertTrue(swipeUntil(app, "thresholdWearerPicker"))
+        who.buttons["Kevin"].tap()
+        let stepper = el(app, "spo2LowStepper")
+        XCTAssertTrue(stepper.waitForExistence(timeout: 10))
+        waitLabel(stepper, contains: "90")
+        stepper.buttons.element(boundBy: 0).tap()   // 減 1
+        waitLabel(stepper, contains: "89")
+        who.buttons["兒子"].tap()
+        waitLabel(stepper, contains: "90")
+    }
+
     // MARK: - 家裡電腦（電腦中繼；假電腦 -hubFake ok|down|badpass，不連網路）
 
     /// 把兒子那台改成「由家裡電腦連線」→ 監控列出現送氣中、即時頁有數值與前一晚報告。

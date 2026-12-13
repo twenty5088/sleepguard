@@ -41,7 +41,7 @@ public struct MonitorSession: Sendable {
     public private(set) var log = NightLog(startedAt: 0)
 
     /// 換掉某些警報的標題（例如電腦那台的「斷線」改寫「連不到家裡電腦」）。
-    public let renamed: [AlarmKind: String]
+    public var renamed: [AlarmKind: String]
 
     public init(settings: AlarmSettings, muted: Set<AlarmKind> = [], label: String? = nil,
                 renamed: [AlarmKind: String] = [:]) {
