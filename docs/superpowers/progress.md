@@ -1,7 +1,7 @@
 # SleepGuard 進度斷點
 
 - status: DONE
-- last_active: 2026-12-13T16:22:38+08:00
+- last_active: 2026-12-13T16:25:03+08:00
 - current: 呼吸器即時數據頁完成（v68）。
 - plan: docs/superpowers/plans/2026-12-12-per-source-alarms.md
 - spec: docs/superpowers/specs/2026-12-12-per-source-alarms-design.md
@@ -117,3 +117,4 @@ Task 2: complete (gs 10/10)
 - Ruling: 一次 Get 7 個變數，任一不存在整批失敗就沒報告 — Kevin 韌體 7 個都有 — 別的韌體可能整批讀不到（不影響警報）。
 - Ruling: 公開 repo 測試用虛構數值，不放 Kevin 實測值。
 - 紅燈 CI #85 編譯失敗：測試假機器裡區域變數 encrypted 遮住同名函式，改 self.encrypted（測試碼錯，不算紅燈）。
+- 紅燈 core CI #86 → 219 個跑、12 個斷言失敗，全在 CpapReportTests 與 testRequestReportWhileStreaming（空值／沒送 Get）＝原因正確。

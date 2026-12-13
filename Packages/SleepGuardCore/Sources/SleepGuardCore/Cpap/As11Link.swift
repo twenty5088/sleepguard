@@ -187,8 +187,13 @@ public struct As11Link: Sendable {
         }
     }
 
-    /// 讀前一晚報告（只在串流中送 Get；唯讀）。紅燈 stub。
-    public mutating func requestReport() -> Output { Output() }
+    /// 讀前一晚報告（只在串流中送 Get；唯讀）。回答在 receive 的 Output.report。
+    public mutating func requestReport() -> Output {
+        var out = Output()
+        guard phase == .streaming else { return out }
+        send(.get, CpapReport.keys, &out)
+        return out
+    }
 
     /// 使用者輸入機器螢幕上的 4 位數。
     public mutating func submitPasskey(_ code: String) -> Output {
