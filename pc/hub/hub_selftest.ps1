@@ -2,7 +2,8 @@
 # 用法：powershell -ExecutionPolicy Bypass -File hub_selftest.ps1
 $ErrorActionPreference = 'Stop'
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
-Add-Type -TypeDefinition ([IO.File]::ReadAllText((Join-Path $here 'HubCrypto.cs'))) -Language CSharp
+$cs = @('HubCrypto.cs', 'HubServer.cs') | ForEach-Object { Join-Path $here $_ } | Where-Object { Test-Path $_ }
+Add-Type -Path $cs -ReferencedAssemblies 'System.Web.Extensions', 'System.Security'
 $fail = 0
 function Check([string]$name, [bool]$ok) { if ($ok) { Write-Host "OK  $name" } else { Write-Host "NG  $name"; $script:fail++ } }
 function Hex([byte[]]$b) { ($b | ForEach-Object { $_.ToString('x2') }) -join '' }
@@ -58,6 +59,56 @@ if (Test-Path $wk) {
     $wsrc = [IO.File]::ReadAllText($wk)
     Check 'worker cannot pair' (-not ($wsrc -match '\{ "StartKeyExchange"') -and -not ($wsrc -match '\{ "Set"'))
 } else { Check 'worker exists' $false }
+
+# ===== server（Task 8）：虛構序號 100001／100002、虛構數值 =====
+$hasSrv = ([System.Management.Automation.PSTypeName]'HubServer').Type -ne $null
+Check 'HubServer loaded' $hasSrv
+if ($hasSrv) {
+    $k = [HubCrypto]::DeriveKeys('test-pass')
+    $dir = Join-Path ([IO.Path]::GetTempPath()) ('hubtest_' + [Guid]::NewGuid().ToString('N'))
+    New-Item -ItemType Directory $dir | Out-Null
+    $now = 1765600000.0
+    $p = '{"data":[{"_MKF":[8.0]}],"intervalMs":2000}'
+    [IO.File]::WriteAllText((Join-Path $dir 'state_100001.json'), ('{"tag":"100001","name":"A","status":"streaming","statusText":"ok","updated":' + ($now - 1) + ',"batches":[{"t":' + ($now - 30) + ',"params":' + $p + '},{"t":' + ($now - 2) + ',"params":' + $p + '}],"report":{"result":{"_OUD":372},"readAt":' + ($now - 600) + '}}'))
+    [IO.File]::WriteAllText((Join-Path $dir 'state_100002.json'), ('{"tag":"100002","name":"B","status":"streaming","statusText":"ok","updated":' + ($now - 30) + ',"batches":[{"t":' + ($now - 31) + ',"params":' + $p + '}],"report":null}'))
+    [IO.File]::WriteAllText((Join-Path $dir 'state_bad.json'), '{not json')
+    function Open-Reply($r) { [HubCrypto]::Open($k, $r.Body) | ConvertFrom-Json }
+    $r = [HubServer]::Handle('GET /v1/state?since=0 HTTP/1.1', $k, $dir, $now)
+    Check 'state 200' ($r.Code -eq 200)
+    $j = Open-Reply $r
+    $a = $j.machines | Where-Object { $_.tag -eq '100001' }
+    $b = $j.machines | Where-Object { $_.tag -eq '100002' }
+    Check 'state has two machines, bad file skipped' ($j.v -eq 1 -and $j.now -eq $now -and @($j.machines).Count -eq 2)
+    Check 'fresh machine keeps batches and report' (@($a.batches).Count -eq 2 -and $a.status -eq 'streaming' -and $a.report.result._OUD -eq 372 -and $a.batches[0].params.data[0]._MKF[0] -eq 8)
+    Check 'stale machine is offline without batches' ($b.status -eq 'offline' -and @($b.batches).Count -eq 0 -and $b.statusText -ne 'ok')
+    $j2 = Open-Reply ([HubServer]::Handle('GET /v1/state?since=' + ($now - 10) + ' HTTP/1.1', $k, $dir, $now))
+    Check 'since filters batches' (@(($j2.machines | Where-Object { $_.tag -eq '100001' }).batches).Count -eq 1)
+    $j3 = Open-Reply ([HubServer]::Handle('GET /v1/state?since=abc HTTP/1.1', $k, $dir, $now))
+    Check 'bad since means 0' (@(($j3.machines | Where-Object { $_.tag -eq '100001' }).batches).Count -eq 2)
+    $pg = [HubServer]::Handle('GET /v1/ping HTTP/1.1', $k, $dir, $now)
+    Check 'ping' ($pg.Code -eq 200 -and (Open-Reply $pg).v -eq 1)
+    Check 'unknown path 404' ([HubServer]::Handle('GET /x HTTP/1.1', $k, $dir, $now).Code -eq 404 -and [HubServer]::Handle('POST /v1/ping HTTP/1.1', $k, $dir, $now).Code -eq 404 -and [HubServer]::Handle('', $k, $dir, $now).Code -eq 404)
+    $g = [HubServer]::GistContent($k, 'https://abc.trycloudflare.com', 'http://192.168.0.9:8765', $now) | ConvertFrom-Json
+    $loc = [HubCrypto]::Open($k, $g.box) | ConvertFrom-Json
+    Check 'gist content format' ($g.v -eq 1 -and $loc.tunnel -eq 'https://abc.trycloudflare.com' -and $loc.lan -eq 'http://192.168.0.9:8765' -and $loc.at -eq $now)
+    Check 'tunnel url parse' ([HubServer]::ParseTunnel('2026-12-13T10:00:00Z INF |  https://abc-def-12.trycloudflare.com   |') -eq 'https://abc-def-12.trycloudflare.com' -and $null -eq [HubServer]::ParseTunnel('INF Starting tunnel'))
+    $port = [HubServer]::Listen([Net.IPAddress]::Loopback, 0, $k, $dir)
+    $wc = New-Object Net.WebClient
+    $live = [HubCrypto]::Open($k, $wc.DownloadString("http://127.0.0.1:$port/v1/state?since=0")) | ConvertFrom-Json
+    Check 'real HTTP state' (@($live.machines).Count -eq 2)
+    $code = 0
+    try { $wc.DownloadString("http://127.0.0.1:$port/nope") | Out-Null } catch [Net.WebException] { $code = [int]$_.Exception.Response.StatusCode }
+    Check 'real HTTP 404' ($code -eq 404)
+    Remove-Item -Recurse -Force $dir
+}
+
+# ===== 所有腳本語法正確（Task 8）=====
+foreach ($ps in @('cpap_hub_worker.ps1', 'cpap_hub_server.ps1', 'hub_setup.ps1', 'start_hub.ps1')) {
+    $f = Join-Path $here $ps
+    $errs = $null
+    if (Test-Path $f) { [void][System.Management.Automation.Language.Parser]::ParseFile($f, [ref]$null, [ref]$errs) }
+    Check "parse $ps" ((Test-Path $f) -and -not $errs)
+}
 
 Write-Host "VECTOR password=test-pass iv=000102030405060708090a0b0c0d0e0f json=$json box=$box"
 if ($fail -eq 0) { Write-Host '全部通過' } else { Write-Host "失敗 $fail 項"; exit 1 }

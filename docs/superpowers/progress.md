@@ -1,7 +1,7 @@
 # SleepGuard 進度斷點
 
 - status: DONE
-- last_active: 2026-12-13T17:44:01+08:00
+- last_active: 2026-12-13T17:45:55+08:00
 - current: 呼吸器即時數據頁完成（v68）。
 - plan: docs/superpowers/plans/2026-12-12-per-source-alarms.md
 - spec: docs/superpowers/specs/2026-12-12-per-source-alarms-design.md
@@ -133,3 +133,8 @@ Task 2: complete (gs 10/10)
   - Ruling: worker 白名單再拿掉 StartKeyExchange／ConfirmKeyExchange（設計只說不自動配對，這裡做成程式上不可能配對）— 配對仍用 cpap_test.ps1 -Pair — 錯了的代價：無。
   - Ruling: 連線中斷判定加「30 秒沒收到串流」（除了藍牙斷線）— 實測串流每 2 秒一批，30 秒沒資料代表連線已死 — 錯了的代價：多一次重連。
 - 報告 iOS CI #73：core 219/219，UI 26/27；testCpapReportShown 找不到 cpapReportAge（清單延遲產生，捲到 AHI 那列時下一行還沒建）→ 測試改成先捲到該列。
+- Task 8（電腦 server／通道／Gist）程式完成：hub_selftest 40/40 全部通過（含合併狀態、since 過濾、20 秒逾時→offline、404、Gist 格式、通道網址解析、本機 127.0.0.1 真 HTTP、所有腳本語法）。Kevin 設定步驟（Step 5）待同意。
+  - Ruling: server 的 HTTP、通道、Gist 全部寫在 C#（HubServer.cs），PowerShell 只負責載入 — PowerShell 事件在背景執行緒不可靠 — 錯了的代價：無。
+  - Ruling: 機器清單放本機 `<HubDir>\machines.txt`（序號尾數,名字,配對檔），不進 git — 公開 repo 不能有真實序號 — 錯了的代價：Kevin 要多建一個檔（我可代寫，只含序號與名字）。
+  - Ruling: hub_setup 密碼至少 10 字 — 信封放在公開網路上，PBKDF2 10 萬次之外再擋弱密碼 — 錯了的代價：Kevin 要想長一點的密碼。
+  - Ruling: 通道沿用 Invest 的做法（改名 cloudflared-sleep.exe 免被 bike-guard 一起關、--no-autoupdate、Tunnel not found×3 重開、5→300 秒退避）。
