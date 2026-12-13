@@ -60,6 +60,32 @@ final class HubStateTests: XCTestCase {
         XCTAssertEqual(feed.since, 1_765_596_398)
     }
 
+    /// 100001 一台、多個批次（每批 2 筆：年齡 2 秒、0 秒）。
+    static func batchesJSON(now: Double, ts: [Double]) -> Data {
+        let batches = ts.map { #"{"t":\#($0),"params":{"data":[{"_MKF":[8.0,8.2]}],"intervalMs":2000}}"# }.joined(separator: ",")
+        return Data(#"{"v":1,"now":\#(now),"machines":[{"tag":"100001","name":"A","status":"streaming","statusText":"","batches":[\#(batches)],"report":null}]}"#.utf8)
+    }
+
+    /// 電腦時鐘往回跳、緩衝區還留著跳之前（現在看來是「未來」）的批次：只收新的，之後也不可重播舊批次。
+    func testFeedSkipsFutureBatchesAfterClockJump() throws {
+        var feed = HubFeed()
+        _ = feed.accept(try HubSnapshot.decode(Self.snapshotJSON()))
+        let mixed = try HubSnapshot.decode(Self.batchesJSON(now: 1_765_596_400, ts: [1_765_596_398, 1_765_599_998]))
+        XCTAssertEqual((feed.accept(mixed)["100001"] ?? []).map(\.t), [1_765_596_396, 1_765_596_398])
+        XCTAssertEqual(feed.since, 1_765_596_398)
+        let next = try HubSnapshot.decode(Self.batchesJSON(now: 1_765_596_402, ts: [1_765_596_398, 1_765_596_402, 1_765_599_998]))
+        XCTAssertEqual((feed.accept(next)["100001"] ?? []).map(\.t), [1_765_596_400, 1_765_596_402])
+    }
+
+    /// 電腦緩衝區裡超過 10 秒的舊樣本不當成「現在」的數值。
+    func testRecentDropsOldSamples() throws {
+        var feed = HubFeed()
+        let snap = try HubSnapshot.decode(Self.batchesJSON(now: 1_765_600_000, ts: [1_765_599_970, 1_765_600_000]))
+        let list = feed.accept(snap)["100001"] ?? []
+        XCTAssertEqual(list.count, 4)
+        XCTAssertEqual(HubFeed.recent(list, now: snap.now).count, 2)
+    }
+
     func testWrongPasswordIsAuthFailure() throws {
         let box = try HubCrypto.seal(Self.snapshotJSON(), keys: HubKeys(password: "right"))
         XCTAssertThrowsError(try HubCrypto.open(box, keys: HubKeys(password: "wrong"))) { XCTAssertEqual($0 as? HubError, .auth) }

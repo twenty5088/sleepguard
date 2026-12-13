@@ -95,11 +95,13 @@ struct AppEnvironment {
             }
             cpapStore.replaceForUITest(machines)
             // `-hubFake ok|down|badpass`：假家裡電腦（已填好區網位址與密碼）；沒給＝沒設定、也連不到。
+            // `badpassgist`：只填 Gist ID（沒有區網位址）、密碼不對。
             let hubMode = arguments.firstIndex(of: "-hubFake").flatMap { i in
                 i + 1 < arguments.count ? FakeHubFetcher.Mode(rawValue: arguments[i + 1]) : nil
             }
-            let hubConfig = HubConfigStore(testLAN: hubMode == nil ? "" : "http://hub.test:8765",
+            let hubConfig = HubConfigStore(testLAN: hubMode == nil || hubMode == .badpassgist ? "" : "http://hub.test:8765",
                                            testPassword: hubMode == nil ? nil : "test-pass")
+            if hubMode == .badpassgist { hubConfig.gistID = "fakegist1" }
             let hub = HubClient(config: hubConfig, fetcher: FakeHubFetcher(mode: hubMode ?? .down, clock: clock),
                                 pollInterval: .milliseconds(200))
             return AppEnvironment(

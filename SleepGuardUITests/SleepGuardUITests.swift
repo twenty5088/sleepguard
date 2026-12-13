@@ -395,6 +395,17 @@ final class SleepGuardUITests: XCTestCase {
         waitLabel(el(app, "alarmTitle"), contains: "兒子：連不到家裡電腦")
     }
 
+    /// 只填 Gist ID、密碼不對：狀態要一直寫「家裡電腦密碼不對」，Gist 冷卻期間不可改說「還沒設定位址」。
+    @MainActor
+    func testHubGistBadPasswordStays() {
+        let app = launch("normal", extra: ["-cpap", "-cpapNoAlarm", "-cpapHub", "-hubFake", "badpassgist"])
+        startMonitoring(app)
+        let row = el(app, "cpapRow")
+        waitLabel(row, contains: "家裡電腦密碼不對")
+        Thread.sleep(forTimeInterval: 3)
+        XCTAssertTrue(row.label.contains("家裡電腦密碼不對"), row.label)
+    }
+
     /// 密碼和電腦設的不一樣：設定頁「測試連線」寫出「家裡電腦密碼不對」。
     @MainActor
     func testHubBadPassword() {

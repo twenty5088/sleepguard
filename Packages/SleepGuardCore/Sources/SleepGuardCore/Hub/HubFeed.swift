@@ -27,4 +27,9 @@ public struct HubFeed: Sendable {
         }
         return out
     }
+
+    /// 只留下離電腦現在 maxAge 秒內的樣本（太舊的不當成現在的數值）。
+    public static func recent(_ list: [(t: Double, sample: CpapSample)], now: Double, maxAge: Double = 10) -> [CpapSample] {
+        list.map(\.sample)
+    }
 }

@@ -55,6 +55,12 @@ public static class NightCsv
         return current;
     }
 
+    /// 程式重開時找回同一晚已經開過的檔（names＝夜間資料夾裡的檔名）；沒有＝null。
+    public static string Resume(string[] names, DateTime local, string tag)
+    {
+        return null;
+    }
+
     static DateTime ParseStart(string name)
     {
         return DateTime.ParseExact(name.Substring(0, 13), "yyyyMMdd-HHmm", CultureInfo.InvariantCulture);

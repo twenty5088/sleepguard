@@ -49,6 +49,9 @@ if ($hasCsv) {
     Check 'after midnight start belongs to previous night' ([NightCsv]::FileFor((New-Object DateTime 2026, 12, 15, 0, 40, 0), '100002', 6.0, [ref]$cur) -eq '20261215-0040-100002')
     Check 'same night after 0040' ([NightCsv]::FileFor((New-Object DateTime 2026, 12, 15, 11, 59, 0), '100002', 0.0, [ref]$cur) -eq '20261215-0040-100002')
     Check 'below 3 cmH2O does not open' ($null -eq [NightCsv]::FileFor((New-Object DateTime 2026, 12, 15, 13, 0, 0), '100002', 2.9, [ref]$cur))
+    $names = @('20261213-2310-100001.csv', '20261213-2300-100001.csv', '20261212-2300-100001.csv', '20261213-2305-100002.csv', 'x.csv')
+    Check 'restart resumes same night file' ([NightCsv]::Resume($names, (New-Object DateTime 2026, 12, 14, 2, 0, 0), '100001') -eq '20261213-2300-100001')
+    Check 'restart next night starts fresh' ($null -eq [NightCsv]::Resume($names, (New-Object DateTime 2026, 12, 14, 22, 0, 0), '100001'))
 }
 
 # ===== worker 能編譯、白名單不含配對（Task 7）=====
@@ -82,6 +85,11 @@ if ($hasSrv) {
     Check 'fresh machine keeps batches and report' (@($a.batches).Count -eq 2 -and $a.status -eq 'streaming' -and $a.report.result._OUD -eq 372 -and $a.batches[0].params.data[0]._MKF[0] -eq 8)
     Check 'stale machine is offline without batches' ($b.status -eq 'offline' -and @($b.batches).Count -eq 0 -and $b.statusText -ne 'ok')
     $j2 = Open-Reply ([HubServer]::Handle('GET /v1/state?since=' + ($now - 10) + ' HTTP/1.1', $k, $dir, $now))
+    [IO.File]::WriteAllText((Join-Path $dir 'state_100003.json'), ('{"tag":"100003","name":"C","status":"streaming","statusText":"ok","updated":' + ($now + 3600) + ',"batches":[{"t":' + ($now + 3599) + ',"params":' + $p + '}],"report":null}'))
+    $jf = Open-Reply ([HubServer]::Handle('GET /v1/state?since=0 HTTP/1.1', $k, $dir, $now))
+    $cf = $jf.machines | Where-Object { $_.tag -eq '100003' }
+    Check 'clock went back: future-stamped state is offline' ($cf.status -eq 'offline' -and @($cf.batches).Count -eq 0)
+    Remove-Item (Join-Path $dir 'state_100003.json')
     Check 'since filters batches' (@(($j2.machines | Where-Object { $_.tag -eq '100001' }).batches).Count -eq 1)
     $j3 = Open-Reply ([HubServer]::Handle('GET /v1/state?since=abc HTTP/1.1', $k, $dir, $now))
     Check 'bad since means 0' (@(($j3.machines | Where-Object { $_.tag -eq '100001' }).batches).Count -eq 2)

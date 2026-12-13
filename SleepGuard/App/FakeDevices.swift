@@ -146,7 +146,8 @@ final class FakeCpap: CpapSource {
 /// `down` 一直連不到，`badpass` 用別的密碼加密（手機端應顯示「家裡電腦密碼不對」）。
 @MainActor
 final class FakeHubFetcher: HubFetching {
-    enum Mode: String { case ok, down, badpass }
+    /// badpassgist：只填 Gist ID、密碼不對（Gist 解不開）。
+    enum Mode: String { case ok, down, badpass, badpassgist }
     private let mode: Mode
     private let clock: AppClock
     private let reportAt: Double
@@ -164,11 +165,17 @@ final class FakeHubFetcher: HubFetching {
         if let keys {
             k = keys
         } else {
-            let pw = mode == .badpass ? "wrong-pass" : "test-pass"
+            let pw = mode == .badpass || mode == .badpassgist ? "wrong-pass" : "test-pass"
             k = await Task.detached { HubKeys(password: pw) }.value
             keys = k
         }
         let now = clock.now()
+        if url.host == "api.github.com" {
+            let loc = try JSONSerialization.data(withJSONObject: ["tunnel": "https://fake.trycloudflare.com", "lan": "", "at": now])
+            let content = #"{"v":1,"box":"\#(try HubCrypto.seal(loc, keys: k))"}"#
+            let api = try JSONSerialization.data(withJSONObject: ["files": ["sleepguard_hub.json": ["content": content]]])
+            return String(decoding: api, as: UTF8.self)
+        }
         let body: [String: Any]
         if url.path.hasSuffix("/v1/ping") {
             body = ["v": 1, "now": now]
