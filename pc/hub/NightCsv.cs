@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Globalization;
 using System.Text;
 
@@ -26,6 +26,22 @@ public static class NightCsv
             s.Append('.').Append(new string('0', digits - f.Length)).Append(f);
         }
         return s.ToString();
+    }
+
+    /// 機器回的欄位可能是短代碼、長名稱或 EDF 名稱（與 App CpapSample.set 相同），一律轉成短代碼。
+    public static string Canon(string name)
+    {
+        switch (name)
+        {
+            case "MaskPressure-TwoSecond": case "MaskPress.2s": return "_MKF";
+            case "InspiratoryPressure-TwoSecond": case "Press.2s": return "_MKI";
+            case "ExpiratoryPressure-TwoSecond": case "EprPress.2s": return "_MKE";
+            case "Leak": case "Leak.2s": return "_LKF";
+            case "RespRate.2s": case "RespRate": case "RespiratoryRate": return "_RR2";
+            case "TidVol.2s": case "TidVol": case "TidalVolume": return "_TD2";
+            case "MinVent.2s": case "MinVent": case "MinuteVentilation": return "_MV2";
+            default: return name;
+        }
     }
 
     static string Cell(double? v) { return v.HasValue ? Trim3(v.Value) : ""; }

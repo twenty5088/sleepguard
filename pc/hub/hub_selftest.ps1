@@ -37,6 +37,7 @@ if ($hasCsv) {
     $t = New-Object DateTime 2026, 12, 13, 23, 0, 4
     $row = [NightCsv]::Row($t, 8.2, 0.123456, $null, 0.5, 14.0)
     Check 'csv row' ($row -eq '2026-12-13T23:00:04+08:00,,,,,,,8.2,0.123,,0.5,14')
+    Check 'canon: machine long names map to stream ids' ([NightCsv]::Canon('MaskPressure-TwoSecond') -eq '_MKF' -and [NightCsv]::Canon('Leak') -eq '_LKF' -and [NightCsv]::Canon('_RR2') -eq '_RR2' -and [NightCsv]::Canon('TidalVolume') -eq '_TD2' -and [NightCsv]::Canon('MinVent.2s') -eq '_MV2' -and [NightCsv]::Canon('Other') -eq 'Other')
     Check 'trim3 rounding' ([NightCsv]::Trim3(-0.0005) -eq '-0.001' -and [NightCsv]::Trim3(8.46) -eq '8.46' -and [NightCsv]::Trim3(0.125) -eq '0.125')
     $cur = $null
     Check 'standby opens nothing' ($null -eq [NightCsv]::FileFor((New-Object DateTime 2026, 12, 13, 22, 50, 0), '100001', 0.2, [ref]$cur))

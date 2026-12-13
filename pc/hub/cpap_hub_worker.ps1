@@ -363,7 +363,7 @@ public static class As11
         {
             var d = item as Dictionary<string, object>;
             if (d == null) continue;
-            foreach (var kv in d) cols[kv.Key] = kv.Value as object[] ?? new object[] { kv.Value };
+            foreach (var kv in d) cols[NightCsv.Canon(kv.Key)] = kv.Value as object[] ?? new object[] { kv.Value };
         }
         if (cols.Count == 0) return;
         int n = cols.Values.Max(a => a.Length);
