@@ -40,6 +40,7 @@ final class AppModel {
     private var cpapRuns: [CpapRun] = []
     /// 目前手機正在播的那一項警報（nil＝沒在響）。
     private var playing: RingingAlarm?
+    private var testAlarmRaceFired = false
     /// 按開始時的呼吸器清單（監控中改清單，下次開始才生效）。
     private var runMachines = CpapMachines()
     /// 當晚要上傳的檔名（主檔＋勾選上傳的附檔）；停止後補傳也用這份。
@@ -279,6 +280,12 @@ final class AppModel {
         ringingTitles = all.sorted { ($0.kind.level, -$0.since) > ($1.kind.level, -$1.since) }
             .map { $0.source.isEmpty ? $0.kind.title : "\($0.source)：\($0.kind.title)" }
         let pick = AlarmMixer.pick(all)
+        // UI 測試 `-testAlarmRace`：第一個警報響起前一刻自動按一次「測試警報音」。
+        if pick != nil, playing == nil, !testAlarmRaceFired, env.isUITest,
+           ProcessInfo.processInfo.arguments.contains("-testAlarmRace") {
+            testAlarmRaceFired = true
+            testAlarm()
+        }
         guard let pick else {
             if playing != nil { env.alarm.stopAlarm(); playing = nil }
             return

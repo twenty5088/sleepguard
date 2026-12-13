@@ -17,6 +17,14 @@ struct RootView: View {
             if model.isAlarming {
                 AlarmOverlay(titles: model.ringingTitles, snapshot: model.snapshot) { model.acknowledge() }
                     .transition(.opacity)
+                // UI 測試專用：最後一個聲音指令（start:等級,聲音 / stop），檢查警報畫面在時聲音有沒有在響。
+                if model.env.isUITest, let out = model.env.alarm as? SilentAlarmOutput {
+                    let _ = model.now
+                    Text(out.log.last ?? "")
+                        .font(.caption2)
+                        .frame(maxHeight: .infinity, alignment: .top)
+                        .accessibilityIdentifier("alarmSoundLog")
+                }
             }
         }
         .sheet(isPresented: $model.showPreflight) {

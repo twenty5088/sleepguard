@@ -1,7 +1,7 @@
 # SleepGuard 進度斷點
 
 - status: IN_PROGRESS
-- last_active: 2026-12-13T07:58:08+08:00
+- last_active: 2026-12-13T08:41:41+08:00
 - current: 每個來源各自警報＋裝置管理＋Drive 資料夾。Task 1 完成（core 204/204）；Task 2 開始（App 每台一個 session）。
 - plan: docs/superpowers/plans/2026-12-12-per-source-alarms.md
 - spec: docs/superpowers/specs/2026-12-12-per-source-alarms-design.md
@@ -84,3 +84,7 @@ Task 2: complete (gs 10/10)
 - Task 4: Ruling: NightFolderWriting.choose 回 Result<String, FolderError>（計畫寫 UploadFailure，但專案沒有這個型別）— 只是命名 — 無。
 - Task 2: Ruling: 上傳紀錄測試改用 UI 測試專用的 uploadLog（列出假上傳器收到的檔名）— 主檔照總開關上傳後，只看狀態文字分不出呼吸器附檔有沒有上傳 — 正式版不顯示。
 - Task 3+4: 綠燈 CI #58 編譯失敗 2 處（Ports 重複 @MainActor、AlarmMark 要寫 NightChart.AlarmMark），已修。
+- Task 3: complete (commits 8b8ee43..b780330, tests: scripts/ci.sh ios run #59 → core 204/204, UI 24/24, warnings 0)
+- Task 4: complete (commits 8b8ee43..b780330, tests: CI run #59 同上；node --test tests/gs/upload.test.js → 10/10)
+- Final review (Opus): Critical 0、Important 2（測試警報音 3 秒後停掉真警報聲；資料夾寫入卡住沒有時限、背景工作沒有到期處理）、Minor 5。
+- Final: Ruling: 兩個 Important 的紅燈合併一次 CI；Deadline 先放「不設時限」的暫時實作，讓核心測試因為「沒有逾時」而失敗、不是編譯失敗 — 省一輪 25 分鐘 — 無。

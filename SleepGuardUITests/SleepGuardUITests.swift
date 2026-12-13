@@ -130,6 +130,20 @@ final class SleepGuardUITests: XCTestCase {
         waitLabel(el(app, "alarmTitle"), contains: "兒子：面罩大量漏氣")
     }
 
+    /// 按「測試警報音」後 3 秒內呼吸器開始警報：測試音結束時不能把真的警報聲停掉。
+    /// `-testAlarmRace` 讓 App 在第一個警報響起前一刻自動按一次測試警報音（模擬家長剛好在試聲音）。
+    @MainActor
+    func testTestSoundDoesNotSilenceCpapAlarm() {
+        let app = launch("cpapLeak", extra: ["-cpap", "-testAlarmRace"])
+        startMonitoring(app)
+        XCTAssertTrue(el(app, "alarmOverlay").waitForExistence(timeout: 60))
+        let log = el(app, "alarmSoundLog")
+        XCTAssertTrue(log.waitForExistence(timeout: 10))
+        sleep(6) // 測試音的 3 秒計時一定已經結束
+        XCTAssertTrue(el(app, "alarmOverlay").exists)
+        XCTAssertTrue(log.label.hasPrefix("start:urgent"), "警報畫面還在，聲音卻是：\(log.label)")
+    }
+
     /// 紀錄頁：同一晚可以切換看 Kevin 的呼吸器紀錄。
     @MainActor
     func testNightSwitchesPerson() {
