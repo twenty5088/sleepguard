@@ -1,7 +1,7 @@
 # SleepGuard 進度斷點
 
 - status: WAITING_KEVIN
-- last_active: 2026-12-13T20:40:23+08:00
+- last_active: 2026-12-13T20:47:01+08:00
 - current: 電腦端安裝完成（祕密 Gist、hub_setup 已設、防火牆 8765 LocalSubnet、看門狗 n8n-keepalive.ps1 會補開 start_hub.ps1，實測補開成功）；兩台 worker 串流中、區網與外網 ping/state 200、Gist 加密 200。hub_setup 密碼下限改 8 字（Kevin 要求）。等 Kevin 手機 v82 實測（家裡 Wi-Fi、行動網路）與整夜測試。
 - plan: docs/superpowers/plans/2026-12-13-pc-hub.md
 - spec: docs/superpowers/specs/2026-12-13-pc-hub-design.md
@@ -177,3 +177,4 @@ Task 2: complete (gs 10/10)
 - Ruling: 監控中呼吸器設定頁整頁鎖住，Kevin 以為開關壞了 — 頂端加「監控中不能修改，先停止監控」— 錯了的代價：無。
 - Ruling: 插座網路錯誤改白話（PlugErrorText）— Kevin 同意。
 - Ruling: 為了推紅燈，取消了插座白話那次的 ios 跑（綠燈改由下一次完整跑涵蓋）— 錯了的代價：少一次獨立驗證。
+- Ruling: 手機藍牙「連線中」改「嘗試連線中…」，送出連線要求 30 秒沒連上改寫「連不上：呼吸器可能正被家裡電腦或其他手機連著」（CpapConnectText）— Kevin 同意 — 錯了的代價：真的只是慢的時候會先看到連不上，連上後自動恢復。

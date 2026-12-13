@@ -50,6 +50,8 @@ final class CpapClient: NSObject, CpapSource {
     private var connectedAt: Date?
     private var lastDataAt: Date?
     private var watchTask: Task<Void, Never>?
+    /// 送出連線要求的時間（還沒連上）；等太久要說明可能被別的裝置連著。
+    private var connectingSince: Date?
 
     init(store: CpapPairingStore, mode: Mode) {
         self.store = store
@@ -82,6 +84,7 @@ final class CpapClient: NSObject, CpapSource {
     func stop() {
         running = false
         watchTask?.cancel(); watchTask = nil
+        connectingSince = nil
         retryTask?.cancel(); retryTask = nil
         central?.stopScan()
         if let p = peripheral { central?.cancelPeripheralConnection(p) }
@@ -124,13 +127,18 @@ final class CpapClient: NSObject, CpapSource {
     private func connect(_ p: CBPeripheral) {
         peripheral = p
         p.delegate = self
-        statusText = "連線中"
+        statusText = CpapConnectText.trying
         connectedAt = nil
+        connectingSince = Date()
         central?.connect(p, options: nil)
     }
 
     /// 每 5 秒：握手卡住 40 秒或串流中 30 秒沒資料，就斷線重連（監控模式）。
     private func watch() {
+        if running, !blocked, let p = peripheral, p.state != .connected, let since = connectingSince,
+           let text = CpapConnectText.afterWaiting(seconds: Date().timeIntervalSince(since)) {
+            statusText = text
+        }
         guard running, !blocked, let p = peripheral, p.state == .connected else { return }
         let now = Date()
         // 等使用者輸入配對碼時不算卡住。
@@ -176,10 +184,12 @@ final class CpapClient: NSObject, CpapSource {
             retryTask = Task { @MainActor [weak self] in
                 try? await Task.sleep(for: .seconds(delay))
                 guard let self, !Task.isCancelled, self.running, !self.blocked, let p = self.peripheral else { return }
+                if self.connectingSince == nil { self.connectingSince = Date() }
                 self.central?.connect(p, options: nil)
             }
         } else {
             // iOS 的連線請求不會逾時：機器回到範圍內就會自動連上（背景也可以）。
+            connectingSince = Date()
             central?.connect(p, options: nil)
         }
     }
@@ -293,6 +303,7 @@ extension CpapClient: @preconcurrency CBCentralManagerDelegate {
     func centralManager(_ central: CBCentralManager, didConnect peripheral: CBPeripheral) {
         statusText = "已連線，讀取服務中"
         connectedAt = Date()
+        connectingSince = nil
         peripheral.discoverServices([As11Gatt.service])
     }
 
