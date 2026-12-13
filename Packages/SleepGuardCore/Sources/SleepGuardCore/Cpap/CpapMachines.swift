@@ -20,7 +20,7 @@ public struct CpapMachine: Codable, Equatable, Identifiable, Sendable {
     /// 這台的警報聲；nil＝沿用設定頁的預設聲音。
     public var urgentSound: AlarmSound?
     public var warningSound: AlarmSound?
-    /// 用手機藍牙連，還是由家裡電腦連（紅燈 stub：尚未存檔）。
+    /// 用手機藍牙連，還是由家裡電腦連（舊資料＝手機）。
     public var link: CpapLink = .phone
 
     public init(id: String, name: String, bleName: String, alarms: Bool = false, upload: Bool = false) {
@@ -48,7 +48,7 @@ public struct CpapMachine: Codable, Equatable, Identifiable, Sendable {
         return alnum.isEmpty ? "cpap" : String(alnum.prefix(8))
     }
 
-    private enum CodingKeys: String, CodingKey { case id, name, bleName, alarms, upload, urgentSound, warningSound }
+    private enum CodingKeys: String, CodingKey { case id, name, bleName, alarms, upload, urgentSound, warningSound, link }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -58,6 +58,7 @@ public struct CpapMachine: Codable, Equatable, Identifiable, Sendable {
         alarms = try c.decodeIfPresent(Bool.self, forKey: .alarms) ?? false
         upload = try c.decodeIfPresent(Bool.self, forKey: .upload) ?? false
         urgentSound = try? c.decodeIfPresent(AlarmSound.self, forKey: .urgentSound)
+        link = (try? c.decodeIfPresent(CpapLink.self, forKey: .link)) ?? .phone
         warningSound = try? c.decodeIfPresent(AlarmSound.self, forKey: .warningSound)
     }
 }

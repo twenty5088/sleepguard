@@ -1,9 +1,16 @@
 import Foundation
 
-/// 今晚誰戴血氧戒指。紅燈 stub。
+/// 今晚誰戴血氧戒指。
 public enum RingWearer: String, Codable, CaseIterable, Sendable {
     case son, kevin, wife
-    public var displayName: String { rawValue }
+
+    public var displayName: String {
+        switch self {
+        case .son: "兒子"
+        case .kevin: "Kevin"
+        case .wife: "太太"
+        }
+    }
 }
 
 /// 一個人的血氧門檻。

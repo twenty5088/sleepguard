@@ -1,10 +1,10 @@
 # SleepGuard 進度斷點
 
-- status: DONE
-- last_active: 2026-12-13T17:45:55+08:00
-- current: 呼吸器即時數據頁完成（v68）。
-- plan: docs/superpowers/plans/2026-12-12-per-source-alarms.md
-- spec: docs/superpowers/specs/2026-12-12-per-source-alarms-design.md
+- status: IN_PROGRESS
+- last_active: 2026-12-13T17:47:58+08:00
+- current: 電腦中繼 Task 2–4 綠燈（core CI）→ Task 5 App 連電腦。
+- plan: docs/superpowers/plans/2026-12-13-pc-hub.md
+- spec: docs/superpowers/specs/2026-12-13-pc-hub-design.md
 - 前一案（三台呼吸器分開紀錄）：DONE，ios #53，plan 2026-12-12-cpap-multi.md
 - 前前一案（呼吸器藍牙單台）：DONE，ios #48，plan 2026-12-12-cpap-ble.md
 

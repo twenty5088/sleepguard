@@ -1,8 +1,30 @@
 import Foundation
 
-/// 把電腦的快照轉成「這次才新到的樣本」。紅燈 stub。
+/// 把電腦的快照轉成「這次才新到的樣本」（每台各自記上次收到哪裡）。
 public struct HubFeed: Sendable {
+    private var last: [String: Double] = [:]
+
     public init() {}
-    public var since: Double { -1 }
-    public mutating func accept(_ s: HubSnapshot) -> [String: [(t: Double, sample: CpapSample)]] { [:] }
+
+    /// 下次要求 `since=` 用的值：有收過資料的各台中最早者（都沒收過＝0）。
+    /// 沒資料的台（例如電腦連不到那台）不拉低它，免得每次都重抓整整 10 分鐘。
+    public var since: Double { last.values.filter { $0 > 0 }.min() ?? 0 }
+
+    /// 回傳每台新樣本（時間＝批次時間 − ageSeconds，由舊到新）。電腦時鐘往回跳超過 5 秒時該台重收。
+    public mutating func accept(_ s: HubSnapshot) -> [String: [(t: Double, sample: CpapSample)]] {
+        var out: [String: [(t: Double, sample: CpapSample)]] = [:]
+        for m in s.machines {
+            var mark = last[m.tag] ?? 0
+            if s.now < mark - 5 { mark = 0 }
+            var got: [(t: Double, sample: CpapSample)] = []
+            var newest = mark
+            for b in m.batches.sorted(by: { $0.t < $1.t }) where b.t > mark {
+                got += b.samples.map { (t: b.t - $0.ageSeconds, sample: $0.sample) }
+                newest = max(newest, b.t)
+            }
+            last[m.tag] = newest
+            out[m.tag] = got
+        }
+        return out
+    }
 }

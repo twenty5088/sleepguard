@@ -51,7 +51,7 @@ public struct AlarmSettings: Codable, Equatable, Sendable {
     public var ringBatteryLow = 15
     public var logRetentionNights = 30
 
-    /// 今晚誰戴血氧戒指，以及每個人各自的血氧門檻（紅燈 stub：尚未存檔）。
+    /// 今晚誰戴血氧戒指，以及每個人各自的血氧門檻（舊設定：三人都用上面的 spo2 門檻）。
     public var ringWearer = RingWearer.son
     public var thresholds = PersonThresholds()
 
@@ -67,6 +67,7 @@ public struct AlarmSettings: Codable, Equatable, Sendable {
         case cpapLostSeconds
         case repeatUrgentSeconds, repeatWarningSeconds, urgentSound, warningSound, ringAlarm, plugAlarm
         case phoneBatteryLow, ringBatteryLow, logRetentionNights
+        case ringWearer, thresholds
     }
 
     /// 缺少的欄位用預設值（App 升級新增欄位時，舊設定仍可讀）。
@@ -118,6 +119,13 @@ public struct AlarmSettings: Codable, Equatable, Sendable {
         phoneBatteryLow = try v(.phoneBatteryLow, d.phoneBatteryLow)
         ringBatteryLow = try v(.ringBatteryLow, d.ringBatteryLow)
         logRetentionNights = try v(.logRetentionNights, d.logRetentionNights)
+        ringWearer = (try? c.decodeIfPresent(RingWearer.self, forKey: .ringWearer)) ?? .son
+        if let t = try? c.decodeIfPresent(PersonThresholds.self, forKey: .thresholds) {
+            thresholds = t
+        } else {
+            let legacy = SpO2Thresholds(low: spo2Low, lowSeconds: spo2LowSeconds, crit: spo2Crit, critSeconds: spo2CritSeconds)
+            for w in RingWearer.allCases { thresholds[w] = legacy }
+        }
         // v7 的舊預設 4 W / 2 W 在實機上偵測不到拔面罩（待機就有約 3 W），自動換成新預設。
         if runWatts == 4.0 && stopWatts == 2.0 {
             runWatts = d.runWatts
@@ -132,12 +140,20 @@ public extension AlarmSettings {
 }
 
 public extension AlarmSettings {
-    /// 套用今晚配戴者門檻的設定（紅燈 stub）。
-    func ringSession() -> AlarmSettings { self }
+    /// 套用今晚配戴者門檻的設定（血氧警報用這份）。
+    func ringSession() -> AlarmSettings {
+        var s = self
+        let t = thresholds[ringWearer]
+        s.spo2Low = t.low
+        s.spo2LowSeconds = t.lowSeconds
+        s.spo2Crit = t.crit
+        s.spo2CritSeconds = t.critSeconds
+        return s
+    }
 
     /// 主監控（血氧戒指＋插座）用的設定：呼吸器改由每台各自的監控負責。
     var mainSession: AlarmSettings {
-        var s = self
+        var s = ringSession()
         s.cpapEnabled = false
         return s
     }
