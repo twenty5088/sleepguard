@@ -8,6 +8,8 @@ import UIKit
 final class FolderWriter: NightFolderWriting {
     nonisolated static let bookmarkKey = "uploadFolderBookmark"
     nonisolated static let reselect = "請重新選擇資料夾"
+    nonisolated static let timedOut = "寫入逾時（Google Drive App 沒有回應，請打開它確認已登入）"
+    static let timeoutSeconds = 20.0
     private let defaults: UserDefaults
 
     init(defaults: UserDefaults = .standard) {
@@ -28,14 +30,18 @@ final class FolderWriter: NightFolderWriting {
 
     func write(name: String, csv: String) async -> UploadReply {
         guard let bookmark = defaults.data(forKey: Self.bookmarkKey) else { return .failed(Self.reselect) }
-        // 寫檔時 App 可能剛好被切到背景：申請一點背景時間，寫完就歸還。
-        let app = UIApplication.shared
-        let bg = app.beginBackgroundTask(withName: "sleepguard.folderWrite")
-        defer { if bg != .invalid { app.endBackgroundTask(bg) } }
+        // 寫檔時 App 可能剛好被切到背景：申請一點背景時間，寫完（或時間到）就歸還。
+        let time = BackgroundTime(name: "sleepguard.folderWrite")
+        defer { time.end() }
         let data = Data(csv.utf8)
-        let outcome = await Task.detached(priority: .utility) {
-            Self.writeFile(bookmark: bookmark, fileName: name + ".csv", contents: data)
-        }.value
+        // Google Drive App 沒回應時檔案協調會一直等：最多等 20 秒就回報失敗，讓之後的上傳照常排程。
+        let fileName = name + ".csv"
+        let outcome = await Deadline.race(seconds: Self.timeoutSeconds,
+                                          fallback: Outcome(reply: .failed(Self.timedOut), refreshedBookmark: nil)) {
+            await Task.detached(priority: .utility) {
+                Self.writeFile(bookmark: bookmark, fileName: fileName, contents: data)
+            }.value
+        }
         if let refreshed = outcome.refreshedBookmark { defaults.set(refreshed, forKey: Self.bookmarkKey) }
         return outcome.reply
     }
@@ -81,4 +87,22 @@ final class FolderWriter: NightFolderWriting {
 
 struct FolderError: Error, Equatable {
     let message: String
+}
+
+/// 背景時間：系統要收回時也會正確歸還，避免 App 被系統關掉。
+@MainActor
+private final class BackgroundTime {
+    private var id: UIBackgroundTaskIdentifier = .invalid
+
+    init(name: String) {
+        id = UIApplication.shared.beginBackgroundTask(withName: name) { [weak self] in
+            MainActor.assumeIsolated { self?.end() }
+        }
+    }
+
+    func end() {
+        guard id != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(id)
+        id = .invalid
+    }
 }
