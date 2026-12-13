@@ -69,7 +69,8 @@ struct CpapLiveView: View {
             mini("面罩壓力（cmH₂O）", h.series(\.maskPressure), color: .blue, domain: domain)
             mini("呼吸次數（次/分）", h.series(\.respRate), color: .teal, domain: domain)
         }
-        .accessibilityElement(children: .contain)
+        // 放在清單裡時 .contain 的標記會被吃掉：合併成一個元素（朗讀時唸出三張圖的標題與摘要）。
+        .accessibilityElement(children: .combine)
         .accessibilityIdentifier("cpapLiveChart")
     }
 
