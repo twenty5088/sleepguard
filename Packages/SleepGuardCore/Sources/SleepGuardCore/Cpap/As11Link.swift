@@ -182,7 +182,9 @@ public struct As11Link: Sendable {
                 out.paired = c
                 unconfirmed = nil
             }
-        case .getVersion, .getDateTime, .get:
+        case .get:
+            out.report = CpapReport(result: r)
+        case .getVersion, .getDateTime:
             break
         }
     }

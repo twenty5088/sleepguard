@@ -285,6 +285,29 @@ final class SleepGuardUITests: XCTestCase {
         waitText(again, contains: "小鳥")
     }
 
+    /// 呼吸器自己算的前一晚報告：即時頁顯示；停止監控後單台設定頁仍看得到（假報告 6 小時 12 分、AHI 2.4）。
+    @MainActor
+    func testCpapReportShown() {
+        let app = launch("cpapLeak", extra: ["-cpap", "-cpapNoAlarm"])
+        startMonitoring(app)
+        let row = el(app, "cpapRow")
+        waitLabel(row, contains: "送氣中")
+        row.tap()
+        XCTAssertTrue(el(app, "cpapLivePage").waitForExistence(timeout: 10))
+        XCTAssertTrue(swipeUntil(app, "report_ahi"))
+        waitLabel(el(app, "report_ahi"), contains: "2.4")
+        waitLabel(el(app, "cpapReportAge"), contains: "讀取")
+        app.navigationBars.buttons.firstMatch.tap()
+        app.buttons["stopButton"].tap()
+        XCTAssertTrue(app.buttons["startButton"].waitForExistence(timeout: 10))
+        openDevice(app, "deviceCpap")
+        let first = app.buttons.matching(identifier: "cpapMachineRow").firstMatch
+        XCTAssertTrue(first.waitForExistence(timeout: 10))
+        first.tap()
+        XCTAssertTrue(swipeUntil(app, "report_usage"))
+        waitLabel(el(app, "report_usage"), contains: "6 小時 12 分")
+    }
+
     /// 在清單裡往上滑，直到看到 id（最多滑 6 次）。
     @MainActor
     private func swipeUntil(_ app: XCUIApplication, _ id: String) -> Bool {
