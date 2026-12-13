@@ -1,7 +1,7 @@
 # SleepGuard 進度斷點
 
 - status: IN_PROGRESS
-- last_active: 2026-12-13T09:33:09+08:00
+- last_active: 2026-12-13T10:02:26+08:00
 - current: 每個來源各自警報＋裝置管理＋Drive 資料夾。Task 1 完成（core 204/204）；Task 2 開始（App 每台一個 session）。
 - plan: docs/superpowers/plans/2026-12-12-per-source-alarms.md
 - spec: docs/superpowers/specs/2026-12-12-per-source-alarms-design.md
@@ -93,3 +93,10 @@ Task 2: complete (gs 10/10)
 - Final: Ruling: 先只修寫檔逾時（Deadline＋FolderWriter 背景時間到期處理）再跑一次，讓測試警報音的 UI 測試能親眼看到紅燈 — 安全功能不能只看程式碼就算修好 — 多一輪 CI。
 - Final: fixed 資料夾寫入卡住沒有時限 — DeadlineTests（3 項）RED→GREEN（CI #61 紅 → #62 core 207/207）。
 - Final: CI #62 → UI 24/25，唯一失敗 testTestSoundDoesNotSilenceCpapAlarm「警報畫面還在，聲音卻是：stop」＝正確原因。
+- Final: fixed 測試警報音停掉真警報聲 — testTestSoundDoesNotSilenceCpapAlarm RED→GREEN（CI #62 紅 → #63 綠）。
+- Final: minor (deferred): 從沒連上的只記錄呼吸器仍會產生只有事件的附檔（與先前 Ruling「沒有資料列就不產生附檔」不一致）。
+- Final: minor (deferred): 監控中改「響警報／只記錄」要下次開始才生效，但聲音選擇立刻生效、設定頁文字也立刻變。
+- Final: minor (deferred): v53 關掉呼吸器藍牙的使用者升級後會被強制監控，連不到時整晚跳斷線警告。
+- Final: minor (deferred): 資料夾失效後設定頁仍顯示舊資料夾名稱，只有上傳頁狀態列提示重新選擇。
+- Final: minor (deferred): 一台斷線的 UI 測試沒檢查播的是哪一台的聲音；混音只在核心層測。
+- Task 5: complete (CI #63 → core 207/207、UI 25/25、warnings 0；IPA dist/SleepGuard-v63.ipa 2,971,055 bytes)
