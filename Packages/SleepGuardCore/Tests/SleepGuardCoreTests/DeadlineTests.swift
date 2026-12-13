@@ -23,7 +23,7 @@ final class DeadlineTests: XCTestCase {
     func testDoesNotWaitForBlockedWork() async {
         let start = Date()
         let v = await Deadline.race(seconds: 0.2, fallback: "逾時") {
-            await Task.detached { Thread.sleep(forTimeInterval: 3); return "完成" }.value
+            await Task.detached { usleep(3_000_000); return "完成" }.value
         }
         XCTAssertEqual(v, "逾時")
         XCTAssertLessThan(Date().timeIntervalSince(start), 1.5)
