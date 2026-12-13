@@ -1,7 +1,7 @@
 # SleepGuard 進度斷點
 
 - status: DONE
-- last_active: 2026-12-13T17:10:07+08:00
+- last_active: 2026-12-13T17:31:24+08:00
 - current: 呼吸器即時數據頁完成（v68）。
 - plan: docs/superpowers/plans/2026-12-12-per-source-alarms.md
 - spec: docs/superpowers/specs/2026-12-12-per-source-alarms-design.md
@@ -120,3 +120,10 @@ Task 2: complete (gs 10/10)
 - 紅燈 core CI #86 → 219 個跑、12 個斷言失敗，全在 CpapReportTests 與 testRequestReportWhileStreaming（空值／沒送 Get）＝原因正確。
 - CI #71（ios）core 218/219：上一個修改腳本中途斷言失敗，只套用一半（回覆分支沒改、畫面測試沒加），補上。
 - 紅燈 UI CI #72 → core 219/219，UI 26/27，只有 testCpapReportShown 找不到 report_ahi（畫面未接）＝原因正確。接著套 App 接線。
+
+## 電腦中繼（2026-12-13）
+- plan: docs/superpowers/plans/2026-12-13-pc-hub.md ／ spec: docs/superpowers/specs/2026-12-13-pc-hub-design.md
+- Kevin 核准設計與計畫，執行方式：我自己做（inline）。
+- Pre-flight：T2 用 T1 印出的 VECTOR；T3 用 T2 的 HubKeys/HubCrypto/HubError；T5 用 T3 全部＋T4 CpapLink；T8 Gist 格式要與 T3 HubLocation.decode 一致；T7 狀態檔格式＝T8 server 輸入。共用契約已寫死在計畫，無衝突。
+- Ruling（計畫內已記）：AES-CBC＋HMAC 取代 GCM（.NET 4.8 無 AesGcm）；CSV 檔名用序號 tag（同手機規則）。
+- Task 1: complete — hub_selftest 8/8 全部通過。VECTOR box=U0dIMQABAgMEBQYHCAkKCwwNDg+GlVv0MwGazaRZl1hfxD6htdFXDb1iOQdKi95hyDhCgqHoW2q5Ih5Q+fHGaIceG1kQmAC1Ab2lmqOlCbsR2da2（password=test-pass, iv=00..0f, json={"v":1,"now":1.5}）。Ruling: PBKDF2 在 C# 也自己寫，不依賴 Rfc2898DeriveBytes 的 SHA256 多載 — 避免 .NET 版本差異 — 代價：多 30 行，向量已驗證。
