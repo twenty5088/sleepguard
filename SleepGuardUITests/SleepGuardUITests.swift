@@ -157,9 +157,10 @@ final class SleepGuardUITests: XCTestCase {
         waitLabel(el(app, "live_maskPressure"), contains: "cmH₂O")
         waitLabel(el(app, "live_tidalVolume"), contains: "mL")
         waitLabel(el(app, "cpapLiveAge"), contains: "秒前")
-        XCTAssertTrue(el(app, "cpapLiveChart").waitForExistence(timeout: 10))
+        // 清單只畫出畫面內的列：折線圖與設定入口在下方，要先往上滑。
+        XCTAssertTrue(swipeUntil(app, "cpapLiveChart"))
         let settings = el(app, "cpapLiveSettings")
-        XCTAssertTrue(settings.waitForExistence(timeout: 10))
+        XCTAssertTrue(swipeUntil(app, "cpapLiveSettings"))
         settings.tap()
         XCTAssertTrue(el(app, "machineAlarmToggle").waitForExistence(timeout: 10))
     }
@@ -282,6 +283,17 @@ final class SleepGuardUITests: XCTestCase {
         let again = el(app, "urgentSoundPicker")
         scrollTo(again, in: app)
         waitText(again, contains: "小鳥")
+    }
+
+    /// 在清單裡往上滑，直到看到 id（最多滑 6 次）。
+    @MainActor
+    private func swipeUntil(_ app: XCUIApplication, _ id: String) -> Bool {
+        let e = el(app, id)
+        for _ in 0..<6 {
+            if e.waitForExistence(timeout: 2), e.isHittable { return true }
+            app.swipeUp()
+        }
+        return e.exists
     }
 
     /// 設定頁最上方「裝置」區：點某個裝置進它的頁面。

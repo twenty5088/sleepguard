@@ -1,7 +1,7 @@
 # SleepGuard 進度斷點
 
 - status: IN_PROGRESS
-- last_active: 2026-12-13T14:17:51+08:00
+- last_active: 2026-12-13T14:47:56+08:00
 - current: 呼吸器即時數據頁：紅燈中。
 - plan: docs/superpowers/plans/2026-12-12-per-source-alarms.md
 - spec: docs/superpowers/specs/2026-12-12-per-source-alarms-design.md
@@ -107,3 +107,4 @@ Task 2: complete (gs 10/10)
 - Ruling: 核心綠＋UI 紅一輪、UI 綠一輪（核心失敗時 UI 不會跑）— 安全起見每個新測試都要親眼看到紅燈 — 多一輪 CI。
 - UI 紅燈 CI #65 → core 211/211、UI 24/26；失敗 testCpapLivePage（找不到 cpapLivePage）、testFolderTestButton（找不到「雲端資料夾（OneDrive 等）」）＝原因正確。
 - 綠燈 CI #66 → core 211/211、UI 25/26；testCpapLivePage 只差 cpapLiveChart（List 裡 .contain 的識別碼被吃掉），改 .combine 重跑。
+- 綠燈 CI #67 仍缺 cpapLiveChart：判斷是 List 只產生畫面內的列（圖表與設定入口在下方），測試加 swipeUntil 往上滑。Ruling: 改測試而非改版面 — 實機使用者本來就會往下滑 — 若原因不是這個，下一輪會再失敗。
