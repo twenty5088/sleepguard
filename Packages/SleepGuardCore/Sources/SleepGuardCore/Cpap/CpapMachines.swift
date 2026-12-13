@@ -22,6 +22,9 @@ public struct CpapMachine: Codable, Equatable, Identifiable, Sendable {
     public var warningSound: AlarmSound?
     /// 用手機藍牙連，還是由家裡電腦連（舊資料＝手機）。
     public var link: CpapLink = .phone
+    /// 家裡電腦上的哪一台（電腦 machines.txt 的序號數字）；nil＝用 `tag`。
+    /// iPhone 有時只看到「ResMed Device」，藍牙名稱沒有序號，就要手動指定。
+    public var hubTag: String?
 
     public init(id: String, name: String, bleName: String, alarms: Bool = false, upload: Bool = false) {
         self.id = id
@@ -39,6 +42,9 @@ public struct CpapMachine: Codable, Equatable, Identifiable, Sendable {
 
     /// 只記錄的機器：它的呼吸器警報都不響。
     public var mutedKinds: Set<AlarmKind> { alarms ? [] : AlarmKind.cpapKinds }
+
+    /// 向家裡電腦要資料時用的代號。
+    public var hubKey: String { tag }
 
     /// 檔名用的短代號（只有 0-9 a-z，1…12 字）：藍牙名稱裡的數字；沒有數字就用識別碼前 8 碼。
     public var tag: String {
@@ -98,6 +104,9 @@ public struct CpapMachines: Codable, Equatable, Sendable {
     public mutating func setUpload(_ id: String, on: Bool) {
         if let i = list.firstIndex(where: { $0.id == id }) { list[i].upload = on }
     }
+
+    /// 指定這台對應電腦上的哪一台（只留英數字；空白＝取消指定）。
+    public mutating func setHubTag(_ id: String, to tag: String?) {}
 
     /// 連線方式：手機藍牙或家裡電腦。
     public mutating func setLink(_ id: String, to link: CpapLink) {
