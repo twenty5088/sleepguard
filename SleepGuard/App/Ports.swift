@@ -34,6 +34,12 @@ protocol CpapSource: AnyObject {
     func stop()
 }
 
+/// 抓家裡電腦（或 GitHub Gist）的回覆內容；失敗丟 HubError.unreachable。
+@MainActor
+protocol HubFetching: AnyObject {
+    func get(_ url: URL, timeout: Double) async throws -> String
+}
+
 /// 把紀錄寫進「檔案」App 選的資料夾（Google Drive App 的資料夾）。
 @MainActor
 protocol NightFolderWriting: AnyObject {

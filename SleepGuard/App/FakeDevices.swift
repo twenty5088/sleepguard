@@ -142,6 +142,53 @@ final class FakeCpap: CpapSource {
     }
 }
 
+/// UI 測試的假家裡電腦（不連網路）：`ok` 每次回一批送氣中的數值＋前一晚報告（台 111111、222222），
+/// `down` 一直連不到，`badpass` 用別的密碼加密（手機端應顯示「家裡電腦密碼不對」）。
+@MainActor
+final class FakeHubFetcher: HubFetching {
+    enum Mode: String { case ok, down, badpass }
+    private let mode: Mode
+    private let clock: AppClock
+    private let reportAt: Double
+    private var keys: HubKeys?
+
+    init(mode: Mode, clock: AppClock) {
+        self.mode = mode
+        self.clock = clock
+        reportAt = clock.now()
+    }
+
+    func get(_ url: URL, timeout: Double) async throws -> String {
+        if mode == .down { throw HubError.unreachable("假電腦關機") }
+        let k: HubKeys
+        if let keys {
+            k = keys
+        } else {
+            let pw = mode == .badpass ? "wrong-pass" : "test-pass"
+            k = await Task.detached { HubKeys(password: pw) }.value
+            keys = k
+        }
+        let now = clock.now()
+        let body: [String: Any]
+        if url.path.hasSuffix("/v1/ping") {
+            body = ["v": 1, "now": now]
+        } else {
+            let params: [String: Any] = ["data": [["_MKF": [8.0]], ["_LKF": [0.2]], ["_RR2": [15.0]],
+                                                  ["_TD2": [0.5]], ["_MV2": [7.0]]], "intervalMs": 2000]
+            let result: [String: Any] = ["_OUD": 372, "_PIN": 2.4, "_ASC": 1.1, "_HSC": 1.3,
+                                         "_CSC": 0.6, "_OSC": 0.5, "_LK9": 0.12]
+            let batch: [String: Any] = ["t": now, "params": params]
+            let report: [String: Any] = ["result": result, "readAt": reportAt]
+            let machines: [[String: Any]] = ["111111", "222222"].map { tag -> [String: Any] in
+                ["tag": tag, "name": tag, "status": "streaming", "statusText": "已連線",
+                 "batches": [batch], "report": report]
+            }
+            body = ["v": 1, "now": now, "machines": machines]
+        }
+        return try HubCrypto.seal(JSONSerialization.data(withJSONObject: body), keys: k)
+    }
+}
+
 /// UI 測試不發出聲音，只記錄。
 @MainActor
 final class SilentAlarmOutput: AlarmOutput, KeepAliveControl {

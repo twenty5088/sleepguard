@@ -3,7 +3,7 @@ import SleepGuardCore
 import SwiftUI
 
 /// 監控頁 → 某台呼吸器：目前的數值、最近 10 分鐘折線、這台的設定。
-/// 只看，不對呼吸器下任何指令。
+/// 只看，不對呼吸器下任何指令。沒監控時，「家裡電腦」那台打開這頁就直接向電腦拿數值（不響警報）。
 struct CpapLiveView: View {
     @Bindable var model: AppModel
     let id: String
@@ -48,6 +48,8 @@ struct CpapLiveView: View {
             }
         }
         .accessibilityIdentifier("cpapLivePage")
+        .onAppear { model.startViewer(id: id) }
+        .onDisappear { model.stopViewer(id: id) }
         .navigationTitle(row?.title ?? "呼吸器")
         .navigationBarTitleDisplayMode(.inline)
     }

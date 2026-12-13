@@ -23,6 +23,8 @@ struct AppEnvironment {
     let folderWriter: NightFolderWriting
     let uploadStore: UploadStore
     let activeNight: ActiveNightStore
+    let hubConfig: HubConfigStore
+    let hub: HubClient
 
     static func make(arguments: [String]) -> AppEnvironment {
         let defaults = UserDefaults.standard
@@ -86,8 +88,20 @@ struct AppEnvironment {
                 if arguments.contains("-cpapExtraAlarms") {
                     machines.setAlarms("00000000-0000-0000-0000-000000000002", on: true)
                 }
+                // `-cpapHub`：兒子那台改由家裡電腦連線。
+                if arguments.contains("-cpapHub") {
+                    machines.setLink("00000000-0000-0000-0000-000000000001", to: .hub)
+                }
             }
             cpapStore.replaceForUITest(machines)
+            // `-hubFake ok|down|badpass`：假家裡電腦（已填好區網位址與密碼）；沒給＝沒設定、也連不到。
+            let hubMode = arguments.firstIndex(of: "-hubFake").flatMap { i in
+                i + 1 < arguments.count ? FakeHubFetcher.Mode(rawValue: arguments[i + 1]) : nil
+            }
+            let hubConfig = HubConfigStore(testLAN: hubMode == nil ? "" : "http://hub.test:8765",
+                                           testPassword: hubMode == nil ? nil : "test-pass")
+            let hub = HubClient(config: hubConfig, fetcher: FakeHubFetcher(mode: hubMode ?? .down, clock: clock),
+                                pollInterval: .milliseconds(200))
             return AppEnvironment(
                 isUITest: true,
                 clock: clock,
@@ -96,8 +110,9 @@ struct AppEnvironment {
                 makePlug: { _ in FakePlug(driver: driver) },
                 // `-cpapExtraLost`：Kevin 那台一直連不上。
                 makeCpap: { m in
-                    FakeCpap(driver: driver, lost: arguments.contains("-cpapExtraLost")
-                             && m.id == "00000000-0000-0000-0000-000000000002")
+                    if m.link == .hub { return HubCpapSource(tag: m.tag, hub: hub) }
+                    return FakeCpap(driver: driver, lost: arguments.contains("-cpapExtraLost")
+                                    && m.id == "00000000-0000-0000-0000-000000000002")
                 },
                 cpapStore: cpapStore,
                 alarm: audio,
@@ -110,12 +125,16 @@ struct AppEnvironment {
                 uploader: FakeUploader(),
                 folderWriter: FakeFolderWriter(broken: arguments.contains("-uploadFolderBroken")),
                 uploadStore: UploadStore(defaults: defaults),
-                activeNight: ActiveNightStore(defaults: defaults)
+                activeNight: ActiveNightStore(defaults: defaults),
+                hubConfig: hubConfig,
+                hub: hub
             )
         }
         let player = AlarmPlayer()
         let credentials = CredentialStore()
         let cpapStore = CpapPairingStore()
+        let hubConfig = HubConfigStore(defaults: defaults)
+        let hub = HubClient(config: hubConfig, fetcher: URLSessionHubFetcher(), pollInterval: .seconds(2))
         return AppEnvironment(
             isUITest: false,
             clock: SystemClock(),
@@ -126,8 +145,9 @@ struct AppEnvironment {
                 return TapoClient(host: c.host, email: c.email, password: c.password, pollSeconds: settings.plugPollSeconds)
             },
             makeCpap: { m in
+                if m.link == .hub { return HubCpapSource(tag: m.tag, hub: hub) }
                 // 清單裡的 id 都來自 CBPeripheral.identifier，一定是合法 UUID；萬一不是，用一個連不到的 id（只會顯示搜尋中）。
-                CpapClient(store: cpapStore, mode: .monitor(device: UUID(uuidString: m.id) ?? UUID()))
+                return CpapClient(store: cpapStore, mode: .monitor(device: UUID(uuidString: m.id) ?? UUID()))
             },
             cpapStore: cpapStore,
             alarm: player,
@@ -140,7 +160,9 @@ struct AppEnvironment {
             uploader: DriveUploader(),
             folderWriter: FolderWriter(defaults: defaults),
             uploadStore: UploadStore(defaults: defaults),
-            activeNight: ActiveNightStore(defaults: defaults)
+            activeNight: ActiveNightStore(defaults: defaults),
+            hubConfig: hubConfig,
+            hub: hub
         )
     }
 }

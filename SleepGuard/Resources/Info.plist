@@ -25,7 +25,7 @@
 	<key>NSBluetoothAlwaysUsageDescription</key>
 	<string>睡眠守護需要藍牙連接血氧戒指，整晚讀取血氧與心率。</string>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>睡眠守護需要連到家中的智慧插座，讀取呼吸器耗電以判斷面罩是否被拔掉。</string>
+	<string>睡眠守護需要連到家中的智慧插座與家裡電腦，讀取呼吸器耗電與呼吸器數值。</string>
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSAllowsArbitraryLoads</key>

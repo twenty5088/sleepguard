@@ -200,9 +200,9 @@ public struct MonitorSession: Sendable {
     }
 
     /// 警報標題（不含名字前綴）。
-    public func displayTitle(_ k: AlarmKind) -> String { k.title }
+    public func displayTitle(_ k: AlarmKind) -> String { renamed[k] ?? k.title }
 
     private func title(_ k: AlarmKind) -> String {
-        label.map { "\($0)：\(k.title)" } ?? k.title
+        label.map { "\($0)：\(displayTitle(k))" } ?? displayTitle(k)
     }
 }
