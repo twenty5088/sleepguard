@@ -1,8 +1,8 @@
 # SleepGuard 進度斷點
 
-- status: IN_PROGRESS
-- last_active: 2026-12-13T14:47:56+08:00
-- current: 呼吸器即時數據頁：紅燈中。
+- status: DONE
+- last_active: 2026-12-13T15:25:48+08:00
+- current: 呼吸器即時數據頁完成（v68）。
 - plan: docs/superpowers/plans/2026-12-12-per-source-alarms.md
 - spec: docs/superpowers/specs/2026-12-12-per-source-alarms-design.md
 - 前一案（三台呼吸器分開紀錄）：DONE，ios #53，plan 2026-12-12-cpap-multi.md
@@ -108,3 +108,5 @@ Task 2: complete (gs 10/10)
 - UI 紅燈 CI #65 → core 211/211、UI 24/26；失敗 testCpapLivePage（找不到 cpapLivePage）、testFolderTestButton（找不到「雲端資料夾（OneDrive 等）」）＝原因正確。
 - 綠燈 CI #66 → core 211/211、UI 25/26；testCpapLivePage 只差 cpapLiveChart（List 裡 .contain 的識別碼被吃掉），改 .combine 重跑。
 - 綠燈 CI #67 仍缺 cpapLiveChart：判斷是 List 只產生畫面內的列（圖表與設定入口在下方），測試加 swipeUntil 往上滑。Ruling: 改測試而非改版面 — 實機使用者本來就會往下滑 — 若原因不是這個，下一輪會再失敗。
+- 證實：CI #67 xcresult 的畫面樹只有可見的 Cell（y=151 起），折線圖段落不在樹裡＝List 延遲產生；swipeUntil 修法對症。
+- 綠燈 CI #68 → core 211/211、UI 26/26、warnings 0 → dist/SleepGuard-v68.ipa（3,004,171 bytes）。審查：改動小，作者自查 Review Focus 5 項（未派最強模型審查）。
