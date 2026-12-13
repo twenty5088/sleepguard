@@ -40,10 +40,15 @@ public struct MonitorSession: Sendable {
     public private(set) var snapshot = MonitorSnapshot()
     public private(set) var log = NightLog(startedAt: 0)
 
-    public init(settings: AlarmSettings, muted: Set<AlarmKind> = [], label: String? = nil) {
+    /// 換掉某些警報的標題（例如電腦那台的「斷線」改寫「連不到家裡電腦」）。
+    public let renamed: [AlarmKind: String]
+
+    public init(settings: AlarmSettings, muted: Set<AlarmKind> = [], label: String? = nil,
+                renamed: [AlarmKind: String] = [:]) {
         self.settings = settings
         self.muted = muted
         self.label = label
+        self.renamed = renamed
         engine = AlarmEngine(settings: settings, startedAt: 0)
         detector = TherapyDetector(settings: settings)
         cpapDetector = CpapDetector(settings: settings, startedAt: 0)
@@ -193,6 +198,9 @@ public struct MonitorSession: Sendable {
         snapshot.active = AlarmKind.allCases.filter { active.contains($0) }
         snapshot.ringingSince = snapshot.ringingSince.filter { snapshot.ringing.contains($0.key) }
     }
+
+    /// 警報標題（不含名字前綴）。
+    public func displayTitle(_ k: AlarmKind) -> String { k.title }
 
     private func title(_ k: AlarmKind) -> String {
         label.map { "\($0)：\(k.title)" } ?? k.title

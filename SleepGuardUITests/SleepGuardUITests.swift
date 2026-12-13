@@ -309,6 +309,88 @@ final class SleepGuardUITests: XCTestCase {
         waitLabel(el(app, "report_usage"), contains: "6 小時 12 分")
     }
 
+    // MARK: - 家裡電腦（電腦中繼；假電腦 -hubFake ok|down|badpass，不連網路）
+
+    /// 把兒子那台改成「由家裡電腦連線」→ 監控列出現送氣中、即時頁有數值與前一晚報告。
+    @MainActor
+    func testHubMachineMonitors() {
+        let app = launch("normal", extra: ["-cpap", "-cpapNoAlarm", "-hubFake", "ok"])
+        openDevice(app, "deviceCpap")
+        let first = app.buttons.matching(identifier: "cpapMachineRow").firstMatch
+        XCTAssertTrue(first.waitForExistence(timeout: 10))
+        first.tap()
+        XCTAssertTrue(swipeUntil(app, "cpapLinkHub"))
+        let link = app.switches["cpapLinkHub"]
+        XCTAssertEqual(link.value as? String, "0")
+        link.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
+        let on = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == '1'"), object: link)
+        XCTAssertEqual(XCTWaiter().wait(for: [on], timeout: 10), .completed)
+        app.tabBars.buttons["監控"].tap()
+        startMonitoring(app)
+        let row = el(app, "cpapRow")
+        waitLabel(row, contains: "送氣中")
+        row.tap()
+        XCTAssertTrue(el(app, "cpapLivePage").waitForExistence(timeout: 10))
+        waitLabel(el(app, "live_maskPressure"), contains: "8")
+        XCTAssertTrue(swipeUntil(app, "report_ahi"))
+        waitLabel(el(app, "report_ahi"), contains: "2.4")
+    }
+
+    /// 家裡電腦連不到：監控列寫「連不到家裡電腦」，而且照斷線規則響警報（不會默默沒資料）。
+    @MainActor
+    func testHubDownAlarms() {
+        let app = launch("normal", extra: ["-cpap", "-cpapHub", "-hubFake", "down"])
+        startMonitoring(app)
+        waitLabel(el(app, "cpapRow"), contains: "連不到家裡電腦")
+        XCTAssertTrue(el(app, "alarmOverlay").waitForExistence(timeout: 60))
+        waitLabel(el(app, "alarmTitle"), contains: "兒子：連不到家裡電腦")
+    }
+
+    /// 密碼和電腦設的不一樣：設定頁「測試連線」寫出「家裡電腦密碼不對」。
+    @MainActor
+    func testHubBadPassword() {
+        let app = launch("normal", extra: ["-hubFake", "badpass"])
+        app.tabBars.buttons["設定"].tap()
+        let link = el(app, "hubSettingsLink")
+        XCTAssertTrue(link.waitForExistence(timeout: 10))
+        link.tap()
+        XCTAssertTrue(swipeUntil(app, "hubTestButton"))
+        el(app, "hubTestButton").tap()
+        waitLabel(el(app, "hubTestResult"), contains: "家裡電腦密碼不對")
+    }
+
+    /// 電腦那台的夜間紀錄由電腦存到 OneDrive：手機停止監控後不再上傳它。
+    @MainActor
+    func testHubMachineNotUploaded() {
+        let app = launch("normal", extra: ["-cpap", "-cpapHub", "-hubFake", "ok", "-uploadReady"])
+        startMonitoring(app)
+        waitLabel(el(app, "cpapRow"), contains: "送氣中")
+        app.buttons["stopButton"].tap()
+        XCTAssertTrue(app.buttons["startButton"].waitForExistence(timeout: 10))
+        openUploadSettings(app)
+        waitLabel(el(app, "uploadStatus"), contains: "成功")
+        let log = el(app, "uploadLog")
+        XCTAssertTrue(log.waitForExistence(timeout: 10))
+        XCTAssertFalse(log.label.contains("-111111"), "電腦那台由電腦存檔，手機不能再上傳：\(log.label)")
+    }
+
+    /// 上班時沒開監控也能看：呼吸器設定頁點電腦那台「看即時數據」→ 有數值與報告，不響警報。
+    @MainActor
+    func testHubViewWithoutMonitoring() {
+        let app = launch("normal", extra: ["-cpap", "-cpapHub", "-hubFake", "ok"])
+        openDevice(app, "deviceCpap")
+        let first = app.buttons.matching(identifier: "cpapMachineRow").firstMatch
+        XCTAssertTrue(first.waitForExistence(timeout: 10))
+        first.tap()
+        XCTAssertTrue(swipeUntil(app, "cpapViewLive"))
+        el(app, "cpapViewLive").tap()
+        XCTAssertTrue(el(app, "cpapLivePage").waitForExistence(timeout: 10))
+        waitLabel(el(app, "live_maskPressure"), contains: "8")
+        XCTAssertTrue(swipeUntil(app, "report_ahi"))
+        waitLabel(el(app, "report_ahi"), contains: "2.4")
+        XCTAssertFalse(el(app, "alarmOverlay").exists)
+    }
+
     /// 在清單裡往上滑，直到看到 id（最多滑 6 次）。
     @MainActor
     private func swipeUntil(_ app: XCUIApplication, _ id: String) -> Bool {

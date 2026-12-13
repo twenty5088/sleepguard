@@ -100,6 +100,10 @@ public struct CpapMachines: Codable, Equatable, Sendable {
     }
 
     /// 前後空白去掉；空字串不接受。
+    /// 連線方式：手機藍牙或家裡電腦。
+    public mutating func setLink(_ id: String, to link: CpapLink) {
+    }
+
     public mutating func rename(_ id: String, to name: String) {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, let i = list.firstIndex(where: { $0.id == id }) else { return }
