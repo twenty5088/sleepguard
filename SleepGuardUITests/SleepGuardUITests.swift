@@ -144,6 +144,26 @@ final class SleepGuardUITests: XCTestCase {
         XCTAssertTrue(log.label.hasPrefix("start:urgent"), "警報畫面還在，聲音卻是：\(log.label)")
     }
 
+    /// 監控中點某台呼吸器 → 即時數據頁：全部數值、最近 10 分鐘折線、更新時間，還能進這台的設定。
+    @MainActor
+    func testCpapLivePage() {
+        let app = launch("cpapLeak", extra: ["-cpap", "-cpapNoAlarm"])
+        startMonitoring(app)
+        let row = el(app, "cpapRow")
+        waitLabel(row, contains: "送氣中")
+        row.tap()
+        XCTAssertTrue(el(app, "cpapLivePage").waitForExistence(timeout: 10))
+        waitLabel(el(app, "live_leak"), contains: "L/min")
+        waitLabel(el(app, "live_maskPressure"), contains: "cmH₂O")
+        waitLabel(el(app, "live_tidalVolume"), contains: "mL")
+        waitLabel(el(app, "cpapLiveAge"), contains: "秒前")
+        XCTAssertTrue(el(app, "cpapLiveChart").waitForExistence(timeout: 10))
+        let settings = el(app, "cpapLiveSettings")
+        XCTAssertTrue(settings.waitForExistence(timeout: 10))
+        settings.tap()
+        XCTAssertTrue(el(app, "machineAlarmToggle").waitForExistence(timeout: 10))
+    }
+
     /// 紀錄頁：同一晚可以切換看 Kevin 的呼吸器紀錄。
     @MainActor
     func testNightSwitchesPerson() {
@@ -444,6 +464,8 @@ final class SleepGuardUITests: XCTestCase {
         openUploadSettings(app)
         let button = el(app, "uploadFolderTestButton")
         XCTAssertTrue(button.waitForExistence(timeout: 10))
+        // Google Drive 不給選資料夾（實機）：選項改叫「雲端資料夾」。
+        XCTAssertTrue(app.buttons["雲端資料夾（OneDrive 等）"].exists)
         button.tap()
         waitLabel(el(app, "uploadStatus"), contains: "寫入成功")
     }

@@ -1,8 +1,8 @@
 # SleepGuard 進度斷點
 
-- status: DONE
-- last_active: 2026-12-13T10:06:00+08:00
-- current: 每個來源各自警報＋裝置管理＋Drive 資料夾全部完成；v63 安裝檔 dist/SleepGuard-v63.ipa（CI #63 core 207/207、UI 25/25）。
+- status: IN_PROGRESS
+- last_active: 2026-12-13T13:40:00+08:00
+- current: 呼吸器即時數據頁：紅燈中。
 - plan: docs/superpowers/plans/2026-12-12-per-source-alarms.md
 - spec: docs/superpowers/specs/2026-12-12-per-source-alarms-design.md
 - 前一案（三台呼吸器分開紀錄）：DONE，ios #53，plan 2026-12-12-cpap-multi.md
@@ -100,3 +100,6 @@ Task 2: complete (gs 10/10)
 - Final: minor (deferred): 資料夾失效後設定頁仍顯示舊資料夾名稱，只有上傳頁狀態列提示重新選擇。
 - Final: minor (deferred): 一台斷線的 UI 測試沒檢查播的是哪一台的聲音；混音只在核心層測。
 - Task 5: complete (CI #63 → core 207/207、UI 25/25、warnings 0；IPA dist/SleepGuard-v63.ipa 2,971,055 bytes)
+
+## 呼吸器即時數據頁（2026-12-13，plan docs/superpowers/plans/2026-12-13-cpap-live.md）
+- Ruling: 核心與 UI 的紅燈合併一次 CI；核心型別先放空的暫時實作，讓核心測試因數值錯而失敗、不是編譯失敗 — 省一輪 — 無。
