@@ -40,6 +40,8 @@ final class AppModel {
     private var cpapRuns: [CpapRun] = []
     /// 沒監控時正在看的電腦那台（即時數據頁開著時才有）。
     private var viewerRun: CpapRun?
+    /// 這次監控誰戴戒指（按開始時決定；沒開戒指＝nil）。
+    private var runWearer: RingWearer?
     private let reportStore = CpapReportStore()
     /// 每台呼吸器最後一次讀到的前一晚報告（machine id → 報告）。
     private(set) var cpapReports: [String: CpapReportRecord] = CpapReportStore().load()
@@ -102,6 +104,8 @@ final class AppModel {
         runMachines = env.cpapStore.machines
         let anyOn = settings.anyAlarmOn(machines: runMachines)
         session.update(settings: settings.mainSession, muted: settings.mainMuted(anyAlarmOn: anyOn))
+        runWearer = settings.ringEnabled ? settings.ringWearer : nil
+        session.renamed = runWearer?.ringAlarmTitles ?? [:]
         session.start(at: t, tzOffsetSeconds: tz)
         playing = nil
         lastLogSave = t
@@ -282,7 +286,7 @@ final class AppModel {
         for k in main.ringing {
             let src = AlarmKind.plugKinds.contains(k) ? settings.plugAlarm : settings.ringAlarm
             out.append((RingingAlarm(source: "", kind: k, since: main.ringingSince[k] ?? 0, sound: src.sound(for: k.level)),
-                        k.title))
+                        session.displayTitle(k)))
         }
         for r in cpapRuns {
             let a = r.machine.alarm(defaults: settings)
@@ -445,7 +449,8 @@ final class AppModel {
     private func saveLog() {
         guard snapshot.startedAt != nil || session.log.rows.count > 0 else { return }
         let now = env.clock.now()
-        env.logStore.save(session.log, endedAt: now, retention: settings.logRetentionNights)
+        env.logStore.save(session.log, endedAt: now, retention: settings.logRetentionNights,
+                          ringWearer: runWearer?.displayName)
         let base = LogStore.name(for: session.log.startedAt)
         // 主檔（血氧＋插座）照上傳總開關；每台呼吸器看自己的「上傳」勾選。
         var names = [base]

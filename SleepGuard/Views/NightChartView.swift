@@ -300,13 +300,20 @@ struct NightDetailView: View {
                 .padding(.top, 8)
                 .accessibilityIdentifier("personPicker")
             }
-            NightChartView(summary: current, csvURL: model.env.logStore.csvURL(current.name), settings: model.settings)
+            NightChartView(summary: current, csvURL: model.env.logStore.csvURL(current.name), settings: chartSettings(current))
                 .id(current.name)
         }
         .onAppear { extras = model.env.logStore.extras(of: main.name) }
     }
 
     /// 主檔：有呼吸器數值（v53 以前的紀錄）叫「主紀錄」，否則「血氧／插座」。
+    /// 圖上的血氧門檻線用那晚配戴者的門檻（舊紀錄沒記配戴者 → 用目前選的人）。
+    private func chartSettings(_ s: LogStore.Summary) -> AlarmSettings {
+        var settings = model.settings
+        if let w = RingWearer.allCases.first(where: { $0.displayName == s.ringWearer }) { settings.ringWearer = w }
+        return settings.ringSession()
+    }
+
     static func mainTitle(_ s: LogStore.Summary) -> String {
         s.hasCpap == false ? "血氧／插座" : "主紀錄"
     }

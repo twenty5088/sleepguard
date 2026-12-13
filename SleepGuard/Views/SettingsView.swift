@@ -5,6 +5,8 @@ struct SettingsView: View {
     @Bindable var model: AppModel
     /// 呼吸器清單（回到這頁時重讀，顯示幾台、幾台響警報）。
     @State private var machines = CpapMachines()
+    /// 正在編輯誰的血氧門檻（打開時預設今晚配戴者）。
+    @State private var thresholdWearer = RingWearer.son
 
     var body: some View {
         NavigationStack {
@@ -36,13 +38,21 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    Stepper("血氧偏低：< \(model.settings.spo2Low)%", value: $model.settings.spo2Low, in: 80...95)
+                    Picker("誰的門檻", selection: $thresholdWearer) {
+                        ForEach(RingWearer.allCases, id: \.self) { w in Text(w.displayName).tag(w) }
+                    }
+                    .pickerStyle(.segmented)
+                    .accessibilityIdentifier("thresholdWearerPicker")
+                    let t = model.settings.thresholds[thresholdWearer]
+                    Stepper("血氧偏低：< \(t.low)%", value: $model.settings.thresholds[thresholdWearer].low, in: 80...95)
                         .accessibilityIdentifier("spo2LowStepper")
-                    Stepper("持續 \(Int(model.settings.spo2LowSeconds)) 秒", value: $model.settings.spo2LowSeconds, in: 3...60)
-                    Stepper("血氧過低：< \(model.settings.spo2Crit)%", value: $model.settings.spo2Crit, in: 70...90)
-                    Stepper("持續 \(Int(model.settings.spo2CritSeconds)) 秒", value: $model.settings.spo2CritSeconds, in: 1...30)
+                    Stepper("持續 \(Int(t.lowSeconds)) 秒", value: $model.settings.thresholds[thresholdWearer].lowSeconds, in: 3...60)
+                    Stepper("血氧過低：< \(t.crit)%", value: $model.settings.thresholds[thresholdWearer].crit, in: 70...90)
+                    Stepper("持續 \(Int(t.critSeconds)) 秒", value: $model.settings.thresholds[thresholdWearer].critSeconds, in: 1...30)
                     Stepper("恢復需高於門檻 \(model.settings.spo2RecoverMargin)%", value: $model.settings.spo2RecoverMargin, in: 0...5)
-                } header: { Text("血氧（請與醫師確認）") }
+                } header: { Text("血氧（請與醫師確認）") } footer: {
+                    Text("每個人各自一組；監控時用監控頁選的「今晚誰戴血氧戒指」那個人的門檻。")
+                }
 
                 Section("心率") {
                     Stepper("過低：< \(model.settings.hrLow)", value: $model.settings.hrLow, in: 30...80)
@@ -220,6 +230,9 @@ struct HistoryView: View {
                                     Text(Self.title(n.startedAt)).font(.headline)
                                     Text("時長 \(Int((n.endedAt - n.startedAt) / 60)) 分鐘・警報 \(n.eventCount) 次")
                                         .font(.footnote).foregroundStyle(.secondary)
+                                    if let w = n.ringWearer {
+                                        Text("血氧：\(w)").font(.footnote).foregroundStyle(.secondary)
+                                    }
                                     if let names = others[n.name], !names.isEmpty {
                                         Text("另有：" + names.joined(separator: "、"))
                                             .font(.footnote).foregroundStyle(.secondary)

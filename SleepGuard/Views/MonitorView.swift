@@ -64,6 +64,18 @@ struct MonitorView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                     }
                     Spacer(minLength: 24)
+                    if model.settings.ringEnabled {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("今晚誰戴血氧戒指").font(.footnote).foregroundStyle(.secondary)
+                            Picker("今晚誰戴血氧戒指", selection: $model.settings.ringWearer) {
+                                ForEach(RingWearer.allCases, id: \.self) { w in Text(w.displayName).tag(w) }
+                            }
+                            .pickerStyle(.segmented)
+                            .accessibilityIdentifier("ringWearerPicker")
+                        }
+                        // 監控中鎖定：門檻與警報標題在按開始時就決定了。
+                        .disabled(model.isMonitoring)
+                    }
                     if model.isMonitoring {
                         Button(role: .destructive) { model.stop() } label: {
                             Text("停止監控").font(.title2.bold()).frame(maxWidth: .infinity, minHeight: 56)
@@ -100,8 +112,9 @@ struct MonitorView: View {
 
     private var spo2Tint: Color {
         guard let r = reading, r.spo2Valid else { return .secondary }
-        if r.spo2 < model.settings.spo2Crit { return .red }
-        if r.spo2 < model.settings.spo2Low { return .orange }
+        let t = model.settings.thresholds[model.settings.ringWearer]
+        if r.spo2 < t.crit { return .red }
+        if r.spo2 < t.low { return .orange }
         return .green
     }
 

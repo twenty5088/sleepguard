@@ -63,6 +63,8 @@ final class LogStore {
         var machineName: String? = nil
         /// 這份有沒有呼吸器數值（舊紀錄沒有這欄＝nil）。
         var hasCpap: Bool? = nil
+        /// 今晚誰戴血氧戒指（舊紀錄、沒開戒指＝nil）。
+        var ringWearer: String? = nil
     }
 
     private let folder: URL
@@ -76,12 +78,13 @@ final class LogStore {
     func csvURL(_ name: String) -> URL { folder.appendingPathComponent(name + ".csv") }
 
     /// `machine` 有值：只記錄的呼吸器附檔（檔名 `<主檔名>-<tag>`）。
-    func save(_ log: NightLog, endedAt: Double, retention: Int, machine: CpapMachine? = nil) {
+    func save(_ log: NightLog, endedAt: Double, retention: Int, machine: CpapMachine? = nil, ringWearer: String? = nil) {
         let base = Self.name(for: log.startedAt)
         let name = machine.map { NightFileName.extra(base: base, tag: $0.tag) } ?? base
         let raised = log.events.filter { if case .raised = $0.event { return true } else { return false } }.count
         let summary = Summary(name: name, startedAt: log.startedAt, endedAt: endedAt, minSpO2: log.minSpO2, eventCount: raised,
-                              machineName: machine?.name, hasCpap: log.rows.contains { $0.cpap != nil })
+                              machineName: machine?.name, hasCpap: log.rows.contains { $0.cpap != nil },
+                              ringWearer: ringWearer)
         try? Data(log.csv().utf8).write(to: csvURL(name), options: .atomic)
         if let data = try? JSONEncoder().encode(summary) {
             try? data.write(to: folder.appendingPathComponent(name + ".json"), options: .atomic)

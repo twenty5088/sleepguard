@@ -13,7 +13,11 @@ public enum RingWearer: String, Codable, CaseIterable, Sendable {
     }
 
     /// 戒指那些警報的標題換成「血氧戒指（名字）：…」（給 MonitorSession.renamed）。
-    public var ringAlarmTitles: [AlarmKind: String] { [:] }
+    public var ringAlarmTitles: [AlarmKind: String] {
+        var out: [AlarmKind: String] = [:]
+        for k in AlarmKind.ringKinds { out[k] = "血氧戒指（\(displayName)）：\(k.title)" }
+        return out
+    }
 }
 
 /// 一個人的血氧門檻。
