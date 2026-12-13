@@ -162,7 +162,9 @@ final class SleepGuardUITests: XCTestCase {
         let settings = el(app, "cpapLiveSettings")
         XCTAssertTrue(swipeUntil(app, "cpapLiveSettings"))
         settings.tap()
-        XCTAssertTrue(el(app, "machineAlarmToggle").waitForExistence(timeout: 10))
+        // 監控中：最上方說明為什麼不能改；警報開關被往下推，要滑一下才畫出來。
+        XCTAssertTrue(el(app, "cpapMachineLocked").waitForExistence(timeout: 10))
+        XCTAssertTrue(swipeUntil(app, "machineAlarmToggle"))
     }
 
     /// 紀錄頁：同一晚可以切換看 Kevin 的呼吸器紀錄。
