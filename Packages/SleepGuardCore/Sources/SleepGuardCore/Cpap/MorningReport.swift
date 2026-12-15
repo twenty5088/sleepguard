@@ -48,7 +48,7 @@ public struct MorningReportReader: Sendable {
 }
 
 public enum MorningReport {
-    /// 停止監控後多久內還補讀（超過就是更早的晚上，不補）。
+    /// 停止監控後多久內還補讀（超過就是更早的晚上，不補；18 小時涵蓋到隔天中午前後）。
     public static let maxAgeSeconds: Double = 18 * 3600
 
     /// 要補哪個檔：這台（tag）最近一晚、18 小時內結束、還沒補過的附檔；沒有回 nil。
