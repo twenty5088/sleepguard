@@ -124,6 +124,11 @@ public struct MonitorSession: Sendable {
         return apply(engine.handle(.cpap(state, detail: cpapDetail(state, at: t)), at: t), at: t)
     }
 
+    /// 呼吸器報告寫進紀錄檔（手機連線那台的 AHI 要靠它給電腦日報）。
+    public mutating func cpapReport(_ r: CpapReport, at t: Double) {
+        log.append(report: r, at: t)
+    }
+
     public mutating func phoneBattery(level: Double, charging: Bool, at t: Double) -> [MonitorAction] {
         guard snapshot.isMonitoring else { return [] }
         return apply(engine.handle(.phoneBattery(level: level, charging: charging), at: t), at: t)

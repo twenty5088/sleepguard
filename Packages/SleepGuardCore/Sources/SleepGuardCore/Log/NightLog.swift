@@ -69,6 +69,17 @@ public struct NightLog: Sendable {
         rows.append(Row(time: t, reading: nil, watts: nil, event: text))
     }
 
+    /// 上一次寫入的報告列；報告沒變就不重寫（監控中每 10 分鐘讀一次）。
+    private var lastReportNote: String?
+
+    /// 呼吸器自己的報告（AHI 等）：內容和上一筆相同時不寫。
+    public mutating func append(report r: CpapReport, at t: Double) {
+        let note = r.csvNote
+        guard note != lastReportNote else { return }
+        lastReportNote = note
+        append(note: note, at: t)
+    }
+
     public mutating func append(note: String, at t: Double) {
         rows.append(Row(time: t, reading: nil, watts: nil, event: note))
     }

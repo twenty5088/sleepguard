@@ -3,6 +3,7 @@ import SwiftUI
 
 struct RootView: View {
     @Bindable var model: AppModel
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         ZStack {
@@ -30,7 +31,14 @@ struct RootView: View {
         .sheet(isPresented: $model.showPreflight) {
             PreflightView(items: model.preflightItems, onStart: { model.start() }, onCancel: { model.showPreflight = false })
         }
-        .task { model.uploadPendingNights() }
+        .task {
+            model.uploadPendingNights()
+            model.readMorningReports()
+        }
+        // 早上回到 App：補讀手機那台呼吸器的報告（AHI），補進昨晚的紀錄檔再上傳。
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { model.readMorningReports() }
+        }
     }
 }
 

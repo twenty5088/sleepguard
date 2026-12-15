@@ -99,6 +99,7 @@ final class AppModel {
         guard !snapshot.isMonitoring else { return }
         showPreflight = false
         stopViewer()
+        for id in Array(morningReads.keys) { finishMorningRead(id, nil) }
         let t = env.clock.now()
         let tz = TimeZone.current.secondsFromGMT()
         runMachines = env.cpapStore.machines
@@ -469,6 +470,67 @@ final class AppModel {
     private func saveReport(_ r: CpapReport, for id: String) {
         cpapReports[id] = CpapReportRecord(report: r, readAt: env.clock.now())
         reportStore.save(cpapReports)
+        // 監控中：寫進那台的紀錄檔（手機連線那台的 AHI 只能靠紀錄檔給電腦日報）。
+        cpapRuns.first { $0.machine.id == id }?.session.cpapReport(r, at: env.clock.now())
+    }
+
+    // MARK: - 早上補讀呼吸器報告（手機連線那台）
+
+    /// 監控常在呼吸器還在送氣時就停掉，那時讀到的是前一晚的報告；
+    /// 所以開 App 時（沒在監控）再連一次手機那台，確認已停止送氣才把報告補進那晚的紀錄檔並重傳。
+    private final class MorningRead {
+        let source: CpapSource
+        let name: String
+        var reader = MorningReportReader()
+        init(source: CpapSource, name: String) { self.source = source; self.name = name }
+    }
+    private var morningReads: [String: MorningRead] = [:]
+    private static let morningDoneKey = "morningReportDone"
+    private static let morningTimeout: Double = 90
+
+    func readMorningReports() {
+        guard uploadConfig.isReady, !isMonitoring else { return }
+        let nights = env.logStore.listAll().map { (name: $0.name, endedAt: $0.endedAt) }
+        let done = Set(UserDefaults.standard.stringArray(forKey: Self.morningDoneKey) ?? [])
+        let now = env.clock.now()
+        for m in env.cpapStore.machines.list where m.upload && m.link == .phone && morningReads[m.id] == nil {
+            guard let name = MorningReport.target(nights: nights, tag: m.tag, done: done, now: now) else { continue }
+            let id = m.id
+            let read = MorningRead(source: env.makeCpap(m), name: name)
+            read.source.onReport = { [weak self, weak read] r in
+                guard let self, let read, let d = read.reader.report(r) else { return }
+                self.finishMorningRead(id, d)
+            }
+            read.source.onSample = { [weak self, weak read] s in
+                guard let self, let read, let d = read.reader.sample(s) else { return }
+                self.finishMorningRead(id, d)
+            }
+            morningReads[id] = read
+            read.source.start()
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .seconds(Self.morningTimeout))
+                self?.finishMorningRead(id, nil)
+            }
+        }
+    }
+
+    /// d＝nil：逾時或要開始監控，直接斷線、不記為完成（下次開 App 再試）。
+    private func finishMorningRead(_ id: String, _ d: MorningReportReader.Decision?) {
+        guard let read = morningReads.removeValue(forKey: id) else { return }
+        read.source.onReport = nil
+        read.source.onSample = nil
+        read.source.stop()
+        guard case .accept(let r)? = d else { return }
+        env.logStore.appendLine(read.name, MorningReport.csvLine(r, at: env.clock.now(),
+                                                                  tzOffsetSeconds: TimeZone.current.secondsFromGMT()))
+        var done = UserDefaults.standard.stringArray(forKey: Self.morningDoneKey) ?? []
+        done = Array((done + [read.name]).suffix(20))
+        UserDefaults.standard.set(done, forKey: Self.morningDoneKey)
+        // 拿掉「已上傳」記號，讓補傳流程把這個檔再傳一次（這次失敗，下次開 App 也會再傳）。
+        var u = env.uploadStore.uploaded
+        u[read.name] = nil
+        env.uploadStore.uploaded = u
+        uploadPendingNights()
     }
 
     /// 某台呼吸器的即時資料（即時數據頁用）：監控中的那台，或沒監控時正在看的電腦那台；都沒有回 nil。
