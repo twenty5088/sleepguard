@@ -35,7 +35,7 @@ struct RootView: View {
             model.uploadPendingNights()
             model.readMorningReports()
         }
-        // 早上回到 App：補讀手機那台呼吸器的報告（AHI），補進昨晚的紀錄檔再上傳。
+        // 早上回到 App：補讀手機那台呼吸器的報告（AHI），補進昨晚的紀錄檔再上傳（呼吸器要已停止送氣）。
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { model.readMorningReports() }
         }
