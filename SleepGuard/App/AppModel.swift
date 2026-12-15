@@ -106,7 +106,7 @@ final class AppModel {
         session.update(settings: settings.mainSession, muted: settings.mainMuted(anyAlarmOn: anyOn))
         runWearer = settings.ringEnabled ? settings.ringWearer : nil
         session.renamed = runWearer?.ringAlarmTitles ?? [:]
-        session.start(at: t, tzOffsetSeconds: tz)
+        session.start(at: t, tzOffsetSeconds: tz, ringWearer: runWearer?.displayName)
         playing = nil
         lastLogSave = t
         uploadScheduler.reset(at: t)

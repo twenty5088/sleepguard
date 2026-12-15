@@ -76,7 +76,10 @@ public struct NightLog: Sendable {
     public func csv() -> String {
         let hasCpap = rows.contains { $0.cpap != nil }
         var lines = ["time,spo2,hr,motion,state,watts,event" + (hasCpap ? ",pressure,leak,rr,tv,mv" : "")]
-        lines.reserveCapacity(rows.count + 1)
+        lines.reserveCapacity(rows.count + 2)
+        if let w = ringWearer, !w.isEmpty {
+            lines.append(Self.isoString(startedAt, tzOffsetSeconds: tzOffsetSeconds) + ",,,,,,ringWearer:" + w.replacingCommas())
+        }
         for row in rows {
             let r = row.reading
             let cols: [String] = [

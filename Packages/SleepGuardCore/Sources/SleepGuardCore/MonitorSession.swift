@@ -69,6 +69,7 @@ public struct MonitorSession: Sendable {
         detector = TherapyDetector(settings: settings)
         cpapDetector = CpapDetector(settings: settings, startedAt: t)
         log = NightLog(startedAt: t, tzOffsetSeconds: tzOffsetSeconds)
+        log.ringWearer = ringWearer
         snapshot = MonitorSnapshot()
         snapshot.isMonitoring = true
         snapshot.startedAt = t
