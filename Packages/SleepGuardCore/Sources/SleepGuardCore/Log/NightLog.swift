@@ -17,6 +17,8 @@ public struct NightLog: Sendable {
     public private(set) var rows: [Row] = []
     public private(set) var events: [(time: Double, event: AlarmEvent)] = []
     public private(set) var minSpO2: Int?
+    /// 今晚誰戴血氧戒指（顯示名稱）；有值時 CSV 第一列寫 `ringWearer:<名稱>`，電腦日報靠它分辨血氧是誰的。
+    public var ringWearer: String?
 
     public init(startedAt: Double, tzOffsetSeconds: Int = 28800) {
         self.startedAt = startedAt

@@ -64,7 +64,7 @@ public struct MonitorSession: Sendable {
         self.muted = muted
     }
 
-    public mutating func start(at t: Double, tzOffsetSeconds: Int = 28800) {
+    public mutating func start(at t: Double, tzOffsetSeconds: Int = 28800, ringWearer: String? = nil) {
         engine = AlarmEngine(settings: settings, startedAt: t)
         detector = TherapyDetector(settings: settings)
         cpapDetector = CpapDetector(settings: settings, startedAt: t)
