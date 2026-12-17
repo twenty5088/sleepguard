@@ -77,9 +77,13 @@ struct SettingsView: View {
                     Stepper("停止送氣：面罩壓 < \(fmt(model.settings.cpapStopPressure)) cmH2O",
                             value: $model.settings.cpapStopPressure, in: 1...2.5, step: 0.5)
                     Stepper("停止持續 \(Int(model.settings.cpapStopSeconds)) 秒", value: $model.settings.cpapStopSeconds, in: 5...120, step: 5)
+                    Stepper("量不到呼吸：每分鐘 < \(Int(model.settings.cpapRrLow.rounded())) 次",
+                            value: $model.settings.cpapRrLow, in: 3...10, step: 1)
+                    Stepper("量不到呼吸持續 \(Int(model.settings.cpapRrLowSeconds)) 秒",
+                            value: $model.settings.cpapRrLowSeconds, in: 30...300, step: 10)
                     Stepper("斷線 \(Int(model.settings.cpapLostSeconds)) 秒才警報", value: $model.settings.cpapLostSeconds, in: 20...300, step: 10)
                 } header: { Text("呼吸器（藍牙數值）") } footer: {
-                    Text("面罩拔掉時，機器會先大量漏氣、接著停機（SmartStop）；兩種都會發出緊急警報。預設值是推估，請在真機上看實際漏氣量後再調。")
+                    Text("面罩拔掉時，機器會先大量漏氣、接著停機（SmartStop）；兩種都會發出緊急警報。鼻枕離開鼻孔但面罩還在臉上時，機器照常送氣、不會停，只有呼吸次數會掉到 0，所以另外用「量不到呼吸」發出緊急警報（正常約每分鐘 13–17 次；回到門檻加 2 次以上 10 秒才算恢復）。預設值是推估，請在真機上看實際數值後再調。")
                 }
 
                 Section("警報") {

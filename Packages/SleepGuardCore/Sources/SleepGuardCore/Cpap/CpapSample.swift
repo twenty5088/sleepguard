@@ -144,7 +144,14 @@ public struct CpapDetector: Sendable {
     private var lowSince: Double?
     private var leakSince: Double?
     private var leakLowSince: Double?
+    private var rrLowSince: Double?
+    private var rrOkSince: Double?
+    /// 送氣中但量不到呼吸（呼吸次數 < cpapRrLow 連續 cpapRrLowSeconds）。鼻枕離開鼻孔但面罩仍在臉上時，
+    /// 壓力不掉、漏氣也不一定高，只有呼吸次數會變 0（2026-12-17 實際發生 49 分鐘）。
+    public private(set) var noBreath = false
     static let gapSeconds: Double = 10
+    static let rrRecoverMargin = 2.0
+    static let rrRecoverSeconds: Double = 10
     static let leakRecoverSeconds: Double = 10
     static let leakRecoverRatio = 0.8
 
@@ -185,6 +192,7 @@ public struct CpapDetector: Sendable {
             highSince = nil
             lowSince = nil
         }
+        updateBreathing(sample.respRate, at: t)
         if known == .running || known == .leaking, let leak = sample.leak {
             if leak >= s.cpapLeakHigh {
                 leakLowSince = nil
@@ -208,11 +216,42 @@ public struct CpapDetector: Sendable {
         return state
     }
 
+    private mutating func updateBreathing(_ rr: Double?, at t: Double) {
+        guard known == .running || known == .leaking else {
+            noBreath = false
+            rrLowSince = nil
+            rrOkSince = nil
+            return
+        }
+        guard let rr else { return }  // 沒有數值：不累積也不歸零
+        let s = settings
+        if rr < s.cpapRrLow {
+            rrOkSince = nil
+            let since = rrLowSince ?? t
+            rrLowSince = since
+            if t - since >= s.cpapRrLowSeconds { noBreath = true }
+        } else {
+            rrLowSince = nil
+            if noBreath, rr >= s.cpapRrLow + Self.rrRecoverMargin {
+                let since = rrOkSince ?? t
+                rrOkSince = since
+                if t - since >= Self.rrRecoverSeconds {
+                    noBreath = false
+                    rrOkSince = nil
+                }
+            } else {
+                rrOkSince = nil
+            }
+        }
+    }
+
     private mutating func resetTimers() {
         highSince = nil
         lowSince = nil
         leakSince = nil
         leakLowSince = nil
+        rrLowSince = nil
+        rrOkSince = nil
     }
 
     /// 每秒呼叫：判斷是否太久沒收到資料。
@@ -221,6 +260,7 @@ public struct CpapDetector: Sendable {
         let silent = t - (lastDataAt ?? startedAt)
         if known == .running || known == .leaking, lastDataAt != nil, silent >= 2 * settings.cpapStopSeconds {
             known = .stopped
+            noBreath = false
             resetTimers()
         }
         if !unreachable, silent >= settings.cpapLostSeconds {

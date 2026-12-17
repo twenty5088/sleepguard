@@ -32,7 +32,7 @@ public extension AlarmKind {
     /// 插座耗電產生的警報。
     static let plugKinds: Set<AlarmKind> = [.therapyStop, .therapyNotStarted, .plugLost]
     /// 呼吸器藍牙產生的警報（每台各自一個監控，「尚未開始送氣」也算那台的）。
-    static let cpapKinds: Set<AlarmKind> = [.cpapMaskOff, .cpapStopped, .cpapLost, .therapyNotStarted]
+    static let cpapKinds: Set<AlarmKind> = [.cpapMaskOff, .cpapStopped, .cpapNoBreath, .cpapLost, .therapyNotStarted]
 }
 
 /// 某個來源正在響的一項警報。

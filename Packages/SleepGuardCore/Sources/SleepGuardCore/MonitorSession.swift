@@ -121,7 +121,7 @@ public struct MonitorSession: Sendable {
         snapshot.lastCpap = s
         snapshot.lastCpapAt = t
         log.append(cpap: s, at: t)
-        return apply(engine.handle(.cpap(state, detail: cpapDetail(state, at: t)), at: t), at: t)
+        return apply(engine.handle(.cpap(state, detail: cpapDetail(state, at: t), noBreath: cpapDetector.noBreath), at: t), at: t)
     }
 
     /// 呼吸器報告寫進紀錄檔（手機連線那台的 AHI 要靠它給電腦日報）。
@@ -140,7 +140,7 @@ public struct MonitorSession: Sendable {
         if settings.cpapEnabled {
             let state = cpapDetector.check(at: t)
             snapshot.cpap = state
-            events += engine.handle(.cpap(state, detail: cpapDetail(state, at: t)), at: t)
+            events += engine.handle(.cpap(state, detail: cpapDetail(state, at: t), noBreath: cpapDetector.noBreath), at: t)
         }
         events += engine.tick(at: t)
         return apply(events, at: t)

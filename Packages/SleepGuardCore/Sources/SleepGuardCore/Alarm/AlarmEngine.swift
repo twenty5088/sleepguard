@@ -2,8 +2,8 @@ public enum EngineInput: Sendable {
     case ring(RingReading)
     case ringDisconnected
     case therapy(TherapyState, watts: Double?)
-    /// 呼吸器藍牙的推定狀態；detail 是通知內文（最新數值或斷線秒數）。
-    case cpap(CpapState, detail: String)
+    /// 呼吸器藍牙的推定狀態；detail 是通知內文（最新數值或斷線秒數）；noBreath＝送氣中但量不到呼吸。
+    case cpap(CpapState, detail: String, noBreath: Bool = false)
     case phoneBattery(level: Double, charging: Bool)
 }
 
@@ -82,12 +82,13 @@ public struct AlarmEngine: Sendable {
                 set(.plugLost, condition: true, recovering: false, detail: "連續讀不到插座")
             }
             return evaluate(at: t, kinds: [.therapyStop, .plugLost, .therapyNotStarted])
-        case .cpap(let state, let detail):
+        case .cpap(let state, let detail, let noBreath):
             guard settings.cpapEnabled else { return [] }
             switch state {
             case .running, .leaking:
                 therapyEverRunning = true
                 set(.cpapMaskOff, condition: state == .leaking, recovering: state == .running, detail: detail)
+                set(.cpapNoBreath, condition: noBreath, recovering: !noBreath, detail: detail)
                 set(.cpapStopped, condition: false, recovering: true, detail: detail)
                 set(.cpapLost, condition: false, recovering: true)
                 set(.therapyNotStarted, condition: false, recovering: true)
@@ -95,13 +96,14 @@ public struct AlarmEngine: Sendable {
                 set(.cpapStopped, condition: true, recovering: false, detail: detail)
                 // 停機時看不到漏氣：不新觸發、也不宣告恢復，等重新送氣再判斷。
                 set(.cpapMaskOff, condition: false, recovering: false)
+                set(.cpapNoBreath, condition: false, recovering: false)
                 set(.cpapLost, condition: false, recovering: true)
             case .unknown:
                 set(.cpapLost, condition: false, recovering: true)
             case .unreachable:
                 set(.cpapLost, condition: true, recovering: false, detail: detail)
             }
-            return evaluate(at: t, kinds: [.cpapMaskOff, .cpapStopped, .cpapLost, .therapyNotStarted])
+            return evaluate(at: t, kinds: [.cpapMaskOff, .cpapStopped, .cpapNoBreath, .cpapLost, .therapyNotStarted])
         case .phoneBattery(let level, let charging):
             let low = level < settings.phoneBatteryLow && !charging
             let ok = charging || level >= settings.phoneBatteryLow + 0.05

@@ -4,12 +4,12 @@ public enum AlarmLevel: Int, Comparable, Codable, Sendable {
 }
 
 public enum AlarmKind: String, Codable, CaseIterable, Sendable {
-    case spo2Crit, spo2Low, therapyStop, cpapMaskOff, cpapStopped, hrAbnormal, ringOff, ringLost, therapyNotStarted, plugLost, cpapLost
+    case spo2Crit, spo2Low, therapyStop, cpapMaskOff, cpapStopped, cpapNoBreath, hrAbnormal, ringOff, ringLost, therapyNotStarted, plugLost, cpapLost
     case phoneBattery, ringBattery
 
     public var level: AlarmLevel {
         switch self {
-        case .spo2Low, .spo2Crit, .therapyStop, .cpapMaskOff, .cpapStopped: .urgent
+        case .spo2Low, .spo2Crit, .therapyStop, .cpapMaskOff, .cpapStopped, .cpapNoBreath: .urgent
         case .hrAbnormal, .ringOff, .ringLost, .therapyNotStarted, .plugLost, .cpapLost: .warning
         case .phoneBattery, .ringBattery: .reminder
         }
@@ -27,6 +27,7 @@ public enum AlarmKind: String, Codable, CaseIterable, Sendable {
         case .plugLost: "插座連不上"
         case .cpapMaskOff: "面罩大量漏氣（可能拔面罩）"
         case .cpapStopped: "呼吸器停止治療（可能拔面罩）"
+        case .cpapNoBreath: "送氣中但量不到呼吸（面罩可能移位）"
         case .cpapLost: "呼吸器藍牙斷線"
         case .phoneBattery: "手機電量低且未充電"
         case .ringBattery: "戒指電量低"

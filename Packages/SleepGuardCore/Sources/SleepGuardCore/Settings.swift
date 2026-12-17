@@ -38,6 +38,9 @@ public struct AlarmSettings: Codable, Equatable, Sendable {
     public var cpapLeakHigh = 1.0
     public var cpapLeakSeconds: Double = 15
     public var cpapLostSeconds: Double = 60
+    /// 送氣中呼吸次數低於這個值（次/分）連續 cpapRrLowSeconds 秒＝量不到呼吸（鼻枕／面罩移位但仍在臉上，2026-12-17）。
+    public var cpapRrLow = 6.0
+    public var cpapRrLowSeconds: Double = 60
 
     public var repeatUrgentSeconds: Double = 120
     public var repeatWarningSeconds: Double = 300
@@ -64,7 +67,7 @@ public struct AlarmSettings: Codable, Equatable, Sendable {
         case ringOffSeconds, ringWornRecoverSeconds, ringLostSeconds
         case plugLostSeconds, therapyNotStartedSeconds, runWatts, runSeconds, stopWatts, stopSeconds, plugPollSeconds
         case cpapEnabled, cpapRunPressure, cpapRunSeconds, cpapStopPressure, cpapStopSeconds, cpapLeakHigh, cpapLeakSeconds
-        case cpapLostSeconds
+        case cpapLostSeconds, cpapRrLow, cpapRrLowSeconds
         case repeatUrgentSeconds, repeatWarningSeconds, urgentSound, warningSound, ringAlarm, plugAlarm
         case phoneBatteryLow, ringBatteryLow, logRetentionNights
         case ringWearer, thresholds
@@ -108,6 +111,8 @@ public struct AlarmSettings: Codable, Equatable, Sendable {
         cpapLeakHigh = try v(.cpapLeakHigh, d.cpapLeakHigh)
         cpapLeakSeconds = try v(.cpapLeakSeconds, d.cpapLeakSeconds)
         cpapLostSeconds = try v(.cpapLostSeconds, d.cpapLostSeconds)
+        cpapRrLow = try v(.cpapRrLow, d.cpapRrLow)
+        cpapRrLowSeconds = try v(.cpapRrLowSeconds, d.cpapRrLowSeconds)
         repeatUrgentSeconds = try v(.repeatUrgentSeconds, d.repeatUrgentSeconds)
         repeatWarningSeconds = try v(.repeatWarningSeconds, d.repeatWarningSeconds)
         // 不認得的聲音名稱（例如之後版本移除的）不讓整份設定讀取失敗。
