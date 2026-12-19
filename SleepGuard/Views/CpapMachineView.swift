@@ -18,7 +18,7 @@ struct CpapMachineView: View {
     var body: some View {
         Form {
             if model.isMonitoring {
-                Text("監控中不能修改。要改請先回監控頁按「停止監控」。")
+                Text("監控中不能修改。要改請先回監控頁按「停止監控」；只是要關警報聲，按監控頁的「警報聲」就好。")
                     .foregroundStyle(.orange)
                     .accessibilityIdentifier("cpapMachineLocked")
             }

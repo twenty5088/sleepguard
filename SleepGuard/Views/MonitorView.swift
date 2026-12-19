@@ -32,6 +32,7 @@ struct MonitorView: View {
                             .padding(12)
                             .background(.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
                     }
+                    if !model.soundSources.isEmpty { soundRow }
                     HStack(spacing: 12) {
                         tile(title: "血氧", value: spo2Text, id: "spo2Value", tint: spo2Tint)
                         tile(title: "心率", value: hrText, id: "hrValue", tint: .primary)
@@ -98,6 +99,35 @@ struct MonitorView: View {
     }
 
     // MARK: -
+
+    /// 有來源被關掉聲音時的說明；都開著＝nil。
+    private var silencedText: String? {
+        let off = model.soundSources.filter(\.silenced)
+        guard !off.isEmpty else { return nil }
+        return off.map { "\($0.name)（\($0.stateText)）" }.joined(separator: "、")
+    }
+
+    /// 監控中隨時可按的「警報聲」；有關掉的就變橘色並寫出是誰、到什麼時候。
+    private var soundRow: some View {
+        Button { model.soundSheet = SoundSheetRequest() } label: {
+            HStack {
+                Image(systemName: silencedText == nil ? "bell.fill" : "bell.slash.fill").frame(width: 28)
+                VStack(alignment: .leading) {
+                    Text(silencedText == nil ? "警報聲：開啟中" : "警報聲已關掉").font(.headline)
+                    if let silencedText { Text(silencedText).font(.footnote) }
+                }
+                Spacer()
+                Image(systemName: "chevron.right").font(.footnote)
+            }
+            .multilineTextAlignment(.leading)
+            .foregroundStyle(silencedText == nil ? Color.primary : Color.orange)
+            .padding()
+            .background(silencedText == nil ? Color.gray.opacity(0.12) : Color.orange.opacity(0.15),
+                        in: RoundedRectangle(cornerRadius: 16))
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("soundRow")
+    }
 
     private var reading: RingReading? {
         guard model.isMonitoring, let r = model.snapshot.lastReading,

@@ -14,6 +14,11 @@ final class AppModel {
     private(set) var cpapRows: [CpapRow] = []
     /// 警報畫面要顯示的標題（所有來源正在響的，等級高的在前；呼吸器的前面加名字）。
     private(set) var ringingTitles: [String] = []
+    /// 這次監控會響警報的來源，以及聲音現在開或關（監控頁「警報聲」）。
+    private(set) var soundSources: [SoundSource] = []
+    /// 打開「警報聲」頁（nil＝沒開）。
+    var soundSheet: SoundSheetRequest?
+    private var silencer = SoundSilencer()
     private(set) var warnings: [String] = []
     private(set) var recentWatts: [Double] = []
     var preflightItems: [PreflightItem] = []
@@ -149,6 +154,9 @@ final class AppModel {
             run.source.start()
         }
         snapshot = session.snapshot
+        silencer.reset()
+        soundSheet = nil
+        refreshSoundSources()
         interruptedNotice = nil
         // 一按開始就建檔並記下「監控中」，不必等第一個 5 分鐘：之後 App 被關掉也有紀錄、重開會提示。
         env.activeNight.name = LogStore.name(for: session.log.startedAt)
@@ -178,7 +186,69 @@ final class AppModel {
         env.keepAlive.end()
         snapshot = session.snapshot
         ringStatusText = "未連線"
+        silencer.reset()
+        soundSheet = nil
+        refreshSoundSources()
         refreshCpapRows()
+    }
+
+    // MARK: - 監控中關警報聲
+
+    /// 關掉這些來源的警報聲（照樣記錄）；時間到自動恢復，下次開始監控也會恢復。
+    func silenceSound(_ ids: Set<String>, for duration: SilenceDuration) {
+        guard isMonitoring else { return }
+        silencer.silence(ids, for: duration, at: env.clock.now())
+        applySilence()
+    }
+
+    /// 恢復警報聲；異常還在就馬上響。
+    func restoreSound(_ ids: Set<String>) {
+        guard isMonitoring else { return }
+        silencer.restore(ids)
+        applySilence()
+    }
+
+    private func applySilence() {
+        let t = env.clock.now()
+        refreshSoundSources()
+        var main: Set<AlarmKind> = []
+        if silencer.isSilenced(SoundSource.ringID) { main.formUnion(AlarmKind.ringKinds) }
+        if silencer.isSilenced(SoundSource.plugID) { main.formUnion(AlarmKind.plugKinds) }
+        // 全部都關時手機電量提醒也不跳（和「全部只記錄」相同）。
+        if !soundSources.isEmpty, soundSources.allSatisfy(\.silenced) { main.insert(.phoneBattery) }
+        var actions = session.setSilenced(main, at: t)
+        for r in cpapRuns {
+            let off = silencer.isSilenced(SoundSource.cpapID(r.machine.id))
+            actions += r.session.setSilenced(off ? AlarmKind.cpapKinds : [], at: t)
+        }
+        handle(actions)
+        snapshot = session.snapshot
+        refreshCpapRows()
+    }
+
+    private func refreshSoundSources() {
+        var out: [SoundSource] = []
+        if isMonitoring {
+            func add(_ id: String, _ name: String, ringing: Bool, confirm: Bool) {
+                out.append(SoundSource(id: id, name: name, silenced: silencer.isSilenced(id), until: silencer.endsAt(id),
+                                       ringing: ringing, needsConfirm: confirm))
+            }
+            // 主監控的來源照「開始時」的設定（監控中改設定下次才生效）。
+            let main = session.snapshot.ringing
+            if session.settings.ringEnabled, !session.muted.contains(.spo2Crit) {
+                add(SoundSource.ringID, runWearer.map { "血氧戒指（\($0.displayName)）" } ?? "血氧戒指",
+                    ringing: main.contains { AlarmKind.ringKinds.contains($0) },
+                    confirm: RingWearer.needsSilenceConfirm(name: runWearer?.displayName))
+            }
+            if session.settings.plugEnabled, !session.muted.contains(.therapyStop) {
+                add(SoundSource.plugID, "呼吸器插座", ringing: main.contains { AlarmKind.plugKinds.contains($0) }, confirm: true)
+            }
+            for r in cpapRuns where r.machine.alarms {
+                add(SoundSource.cpapID(r.machine.id), "\(r.machine.name)的呼吸器", ringing: !r.session.snapshot.ringing.isEmpty,
+                    confirm: RingWearer.needsSilenceConfirm(name: r.machine.name))
+            }
+        }
+        if out != soundSources { soundSources = out }
     }
 
     /// 「我知道了」：所有來源正在響的一起確認。
@@ -247,6 +317,7 @@ final class AppModel {
         let t = env.clock.now()
         now = t
         env.keepAlive.heartbeat()
+        if silencer.expire(at: t) { applySilence() }
         handle(session.tick(at: t))
         for r in cpapRuns { handle(r.session.tick(at: t)) }
         if t - lastBatteryCheck >= 60 {
@@ -305,6 +376,7 @@ final class AppModel {
         let entries = ringingAlarms()
         ringingTitles = entries.sorted { ($0.alarm.kind.level, -$0.alarm.since) > ($1.alarm.kind.level, -$1.alarm.since) }
             .map { $0.title }
+        refreshSoundSources()
         let pick = AlarmMixer.pick(entries.map { $0.alarm })
         // UI 測試 `-testAlarmRace`：第一個警報響起前一刻自動按一次「測試警報音」。
         if pick != nil, playing == nil, !testAlarmRaceFired, env.isUITest,
@@ -591,6 +663,34 @@ final class AppModel {
         return CpapRow(id: r.machine.id, name: r.machine.name, recordOnly: !r.machine.alarms, status: status,
                        value: fresh ? snap.lastCpap?.displayText : nil)
     }
+}
+
+/// 一個會響警報的來源，以及它的聲音現在開或關。
+struct SoundSource: Identifiable, Equatable {
+    static let ringID = "ring"
+    static let plugID = "plug"
+    static func cpapID(_ machine: String) -> String { "cpap:" + machine }
+
+    let id: String
+    let name: String
+    let silenced: Bool
+    /// 自動恢復的時間；nil＝沒關，或關到監控結束。
+    let until: Double?
+    let ringing: Bool
+    /// 關掉前要多確認一次（不是明確的大人，就當作兒子）。
+    let needsConfirm: Bool
+
+    var stateText: String {
+        guard silenced else { return "開啟" }
+        guard let until else { return "關到監控結束" }
+        return "關到 " + Date(timeIntervalSince1970: until).formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits).locale(Locale(identifier: "en_GB")))
+    }
+}
+
+/// 打開「警報聲」頁的要求；`sources` 不是空的＝直接選要關多久（警報畫面按下去時）。
+struct SoundSheetRequest: Identifiable {
+    let id = UUID()
+    var sources: [String] = []
 }
 
 /// 監控頁上一台呼吸器。

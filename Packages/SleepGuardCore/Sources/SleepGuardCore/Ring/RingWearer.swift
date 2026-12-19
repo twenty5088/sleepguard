@@ -12,6 +12,11 @@ public enum RingWearer: String, Codable, CaseIterable, Sendable {
         }
     }
 
+    /// 關掉這個名字的警報聲前要不要多確認一次：只有明確是大人（Kevin、太太）才不用。
+    public static func needsSilenceConfirm(name: String?) -> Bool {
+        ![RingWearer.kevin.displayName, RingWearer.wife.displayName].contains(name ?? "")
+    }
+
     /// 戒指那些警報的標題換成「血氧戒指（名字）：…」（給 MonitorSession.renamed）。
     public var ringAlarmTitles: [AlarmKind: String] {
         var out: [AlarmKind: String] = [:]

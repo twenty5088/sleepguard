@@ -32,6 +32,8 @@ public struct MonitorSession: Sendable {
     public private(set) var settings: AlarmSettings
     /// 只記錄、不響的警報種類：照常判斷與寫紀錄，不通知、不出聲、不進 `snapshot.ringing`。
     public private(set) var muted: Set<AlarmKind>
+    /// 監控中暫時關掉聲音的警報種類：效果同 `muted`，但隨時可改；每次開始監控都清空。
+    public private(set) var silenced: Set<AlarmKind> = []
     /// 通知標題前綴（例如「Kevin」→「Kevin：面罩大量漏氣」）；nil＝不加。
     public let label: String?
     private var engine: AlarmEngine
@@ -70,6 +72,7 @@ public struct MonitorSession: Sendable {
         cpapDetector = CpapDetector(settings: settings, startedAt: t)
         log = NightLog(startedAt: t, tzOffsetSeconds: tzOffsetSeconds)
         log.ringWearer = ringWearer
+        silenced = []
         snapshot = MonitorSnapshot()
         snapshot.isMonitoring = true
         snapshot.startedAt = t
@@ -156,13 +159,51 @@ public struct MonitorSession: Sendable {
 
     public mutating func acknowledgeAll(at t: Double) -> [MonitorAction] {
         guard snapshot.isMonitoring, !snapshot.ringing.isEmpty else { return [] }
-        for k in engine.ringing { engine.acknowledge(k, at: t) }
+        // 只確認真的有響的：被關掉聲音的不能一起確認掉，否則恢復聲音時不會響。
+        for k in snapshot.ringing { engine.acknowledge(k, at: t) }
         refresh()
         log.append(note: "acknowledged", at: t)
         return [.stopAlarmSound]
     }
 
+    /// 監控中換掉「暫時關聲音」的種類。恢復聲音時異常還在，就當成剛發生一樣馬上通知並響。
+    public mutating func setSilenced(_ kinds: Set<AlarmKind>, at t: Double) -> [MonitorAction] {
+        guard snapshot.isMonitoring, kinds != silenced else { return [] }
+        let off = kinds.subtracting(silenced), on = silenced.subtracting(kinds)
+        let wasRinging = !snapshot.ringing.isEmpty
+        silenced = kinds
+        if !off.isEmpty { log.append(note: "sound-off:" + Self.sourceNames(off), at: t) }
+        if !on.isEmpty { log.append(note: "sound-on:" + Self.sourceNames(on), at: t) }
+        refresh()
+        var out: [MonitorAction] = []
+        var newRing = false
+        for k in AlarmKind.allCases where on.contains(k) && !muted.contains(k) && engine.active.contains(k) {
+            guard k.level == .reminder || engine.ringing.contains(k) else { continue }
+            log.append(event: .raised(k, detail: ""), at: t)
+            out.append(.notify(title: title(k), body: "警報聲已恢復，狀況仍在，請確認"))
+            if k.level != .reminder { newRing = true; snapshot.ringingSince[k] = t }
+        }
+        if newRing, let top = snapshot.ringing.map(\.level).max() {
+            out.append(.startAlarmSound(top))
+        } else if wasRinging, snapshot.ringing.isEmpty {
+            out.append(.stopAlarmSound)
+        }
+        return out
+    }
+
+    /// 紀錄檔裡寫的來源名稱。
+    private static func sourceNames(_ kinds: Set<AlarmKind>) -> String {
+        var names: [String] = []
+        if kinds.contains(.spo2Crit) { names.append("ring") }
+        if kinds.contains(.plugLost) { names.append("plug") }
+        if kinds.contains(.cpapLost) { names.append("cpap") }
+        if kinds.contains(.phoneBattery) { names.append("phone") }
+        return names.joined(separator: "+")
+    }
+
     // MARK: -
+
+    private func isQuiet(_ k: AlarmKind) -> Bool { muted.contains(k) || silenced.contains(k) }
 
     private mutating func apply(_ events: [AlarmEvent], at t: Double) -> [MonitorAction] {
         let wasRinging = !snapshot.ringing.isEmpty
@@ -173,8 +214,8 @@ public struct MonitorSession: Sendable {
             switch e {
             case .raised(let k, _), .repeated(let k), .recovered(let k): kind = k
             }
-            log.append(event: e, at: t, muted: muted.contains(kind))
-            if muted.contains(kind) { continue }
+            log.append(event: e, at: t, muted: isQuiet(kind))
+            if isQuiet(kind) { continue }
             switch e {
             case .raised(let k, let detail):
                 out.append(.notify(title: title(k), body: detail))
@@ -200,7 +241,7 @@ public struct MonitorSession: Sendable {
     private mutating func refresh() {
         let ringing = engine.ringing
         let active = engine.active
-        snapshot.ringing = AlarmKind.allCases.filter { ringing.contains($0) && !muted.contains($0) }
+        snapshot.ringing = AlarmKind.allCases.filter { ringing.contains($0) && !isQuiet($0) }
         snapshot.active = AlarmKind.allCases.filter { active.contains($0) }
         snapshot.ringingSince = snapshot.ringingSince.filter { snapshot.ringing.contains($0.key) }
     }

@@ -85,6 +85,60 @@ final class SleepGuardUITests: XCTestCase {
         waitLabel(el(app, "alarmTitle"), contains: "兒子：面罩大量漏氣")
     }
 
+    /// 警報畫面直接關掉那台的聲音：警報畫面消失、監控頁標出已關；恢復後異常還在就馬上再響。
+    @MainActor
+    func testSilenceFromAlarmThenRestore() {
+        let app = launch("cpapLeak", extra: ["-cpap", "-ringRecordOnly"])
+        startMonitoring(app)
+        let overlay = el(app, "alarmOverlay")
+        XCTAssertTrue(overlay.waitForExistence(timeout: 60))
+        let off = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'alarmSilence-cpap:'")).firstMatch
+        XCTAssertTrue(off.waitForExistence(timeout: 5))
+        off.tap()
+        let untilStop = app.buttons["silence-untilStop"]
+        XCTAssertTrue(untilStop.waitForExistence(timeout: 10))
+        untilStop.tap()
+        // 兒子那台要多確認一次。
+        let confirm = app.buttons["silenceConfirm"]
+        XCTAssertTrue(confirm.waitForExistence(timeout: 10))
+        confirm.tap()
+        XCTAssertTrue(overlay.waitForNonExistence(timeout: 10))
+        let row = app.buttons["soundRow"]
+        waitLabel(row, contains: "已關掉")
+        waitLabel(row, contains: "兒子")
+        XCTAssertFalse(overlay.waitForExistence(timeout: 15), "關掉聲音後不能再響")
+        row.tap()
+        let on = app.buttons["soundAllOn"]
+        XCTAssertTrue(on.waitForExistence(timeout: 10))
+        on.tap()
+        XCTAssertTrue(overlay.waitForExistence(timeout: 10))
+        waitLabel(el(app, "alarmTitle"), contains: "兒子")
+    }
+
+    /// 監控頁全部關掉後，下次開始監控自動恢復。
+    @MainActor
+    func testSilenceAllResetsOnNextStart() {
+        let app = launch("normal", extra: ["-cpap"])
+        startMonitoring(app)
+        let row = app.buttons["soundRow"]
+        waitLabel(row, contains: "開啟中")
+        row.tap()
+        let all = app.buttons["soundAllOff"]
+        XCTAssertTrue(all.waitForExistence(timeout: 10))
+        all.tap()
+        app.buttons["silence-hour1"].tap()
+        XCTAssertTrue(app.buttons["silenceConfirm"].waitForExistence(timeout: 10))
+        app.buttons["silenceConfirm"].tap()
+        XCTAssertTrue(app.buttons["soundCloseButton"].waitForExistence(timeout: 10))
+        app.buttons["soundCloseButton"].tap()
+        waitLabel(row, contains: "已關掉")
+        app.buttons["stopButton"].tap()
+        XCTAssertTrue(app.buttons["startButton"].waitForExistence(timeout: 10))
+        XCTAssertFalse(row.exists)
+        startMonitoring(app)
+        waitLabel(row, contains: "開啟中")
+    }
+
     /// 三台版：只記錄的呼吸器（Kevin）在監控頁有自己一列，負責警報的那台照常響。
     @MainActor
     func testRecordOnlyMachineShowsRowAlarmMachineStillAlarms() {

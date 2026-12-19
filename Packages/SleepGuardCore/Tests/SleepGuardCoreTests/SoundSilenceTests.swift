@@ -54,6 +54,14 @@ final class SoundSilenceTests: XCTestCase {
         XCTAssertTrue(m.isSilenced("b"))
     }
 
+    func testOnlyAdultsSkipConfirm() {
+        XCTAssertFalse(RingWearer.needsSilenceConfirm(name: "Kevin"))
+        XCTAssertFalse(RingWearer.needsSilenceConfirm(name: "太太"))
+        XCTAssertTrue(RingWearer.needsSilenceConfirm(name: "兒子"))
+        XCTAssertTrue(RingWearer.needsSilenceConfirm(name: "ResMed 111111"))
+        XCTAssertTrue(RingWearer.needsSilenceConfirm(name: nil))
+    }
+
     // MARK: 監控核心
 
     func testSilencingWhileRingingStopsSoundAndKeepsActive() {
@@ -85,6 +93,10 @@ final class SoundSilenceTests: XCTestCase {
         XCTAssertTrue(titles(out).contains(AlarmKind.spo2Crit.title))
         XCTAssertTrue(s.snapshot.ringing.contains(.spo2Crit))
         XCTAssertEqual(s.snapshot.ringingSince[.spo2Crit], 131)
+        let csv = s.log.csv()
+        XCTAssertTrue(csv.contains("sound-off:ring"))
+        XCTAssertTrue(csv.contains("sound-on:ring"))
+        XCTAssertTrue(csv.contains("raised:spo2Crit"))
     }
 
     func testRestoringIsQuietWhenRecovered() {

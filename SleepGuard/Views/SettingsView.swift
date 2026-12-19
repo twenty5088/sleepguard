@@ -12,7 +12,7 @@ struct SettingsView: View {
         NavigationStack {
             Form {
                 if model.isMonitoring {
-                    Section { Text("監控中修改的設定，下次開始監控才會生效。").foregroundStyle(.orange) }
+                    Section { Text("監控中修改的設定，下次開始監控才會生效。要馬上關警報聲，請到監控頁按「警報聲」。").foregroundStyle(.orange) }
                 }
                 Section {
                     NavigationLink { RingDeviceView(model: model) } label: {
